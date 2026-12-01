@@ -767,6 +767,17 @@
     const s = { start: ms, end: next ? Math.max(ms + 300, Math.min(ms + 1500, next.start)) : ms + 1500, tokens: tokenize('Texto *nuevo*') };
     subs.splice(idx + 1, 0, s); selIndex = idx + 1; changed(); seekTo(s);
   };
+  // transcripción como texto corrido (sin tiempos ni asteriscos), un párrafo por oración
+  function plainText() {
+    return subs.map((s) => s.tokens.map((t) => t.w).join(' ')).join(' ').replace(/\s+/g, ' ').replace(/([.!?…])\s+/g, '$1\r\n').trim() + '\r\n';
+  }
+  $('btnTxtOut').onclick = async () => {
+    if (!subs.length) { status('No hay subtítulos para guardar.', 'err'); return; }
+    const base = media ? path.join(path.dirname(media.path), path.parse(media.path).name + '.txt') : 'transcripcion.txt';
+    const f = await ipcRenderer.invoke('save-dialog', { title: 'Guardar transcripción (.txt)', defaultPath: base, filters: [{ name: 'Texto', extensions: ['txt'] }] });
+    if (!f) return;
+    try { fs.writeFileSync(f, '﻿' + plainText(), 'utf8'); status('Transcripción guardada:\n' + f, 'ok'); } catch (e) { status(e.message, 'err'); }
+  };
   $('btnSrt').onclick = async () => {
     if (!subs.length) { status('No hay subtítulos para guardar.', 'err'); return; }
     const base = media ? path.join(path.dirname(media.path), path.parse(media.path).name + '.srt') : 'subtitulos.srt';
@@ -1328,7 +1339,7 @@
     }
   }
   // para las pruebas automáticas (tools/prueba-app.js)
-  window.CS = { openMedia, runExport, getSubs: () => subs, setSubs: (s) => { subs = s; changed(); }, seek: (t) => { vid.currentTime = t; queuePv(); } };
+  window.CS = { plainText: () => plainText(), openMedia, runExport, getSubs: () => subs, setSubs: (s) => { subs = s; changed(); }, seek: (t) => { vid.currentTime = t; queuePv(); } };
 
   // azul = acción nueva · amarillo = ajustar
   ['btnTxt', 'btnPresetExport', 'btnPresetImport'].forEach((id) => $(id).classList.add('primary'));
