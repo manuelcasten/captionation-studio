@@ -767,9 +767,21 @@
     const s = { start: ms, end: next ? Math.max(ms + 300, Math.min(ms + 1500, next.start)) : ms + 1500, tokens: tokenize('Texto *nuevo*') };
     subs.splice(idx + 1, 0, s); selIndex = idx + 1; changed(); seekTo(s);
   };
-  // transcripción como texto corrido (sin tiempos ni asteriscos), un párrafo por oración
+  // transcripción como texto: una oración por línea con el código de tiempo de su inicio,
+  // en el formato de capítulos de YouTube ([01:23] o [1:02:03])
   function plainText() {
-    return subs.map((s) => s.tokens.map((t) => t.w).join(' ')).join(' ').replace(/\s+/g, ' ').replace(/([.!?…])\s+/g, '$1\r\n').trim() + '\r\n';
+    const tc = (sec) => { sec = Math.max(0, Math.floor(sec)); const h = Math.floor(sec / 3600), m = Math.floor(sec % 3600 / 60), s = sec % 60; return (h ? h + ':' + String(m).padStart(2, '0') : String(m).padStart(2, '0')) + ':' + String(s).padStart(2, '0'); };
+    const lines = []; let cur = [], t0 = null;
+    subs.forEach((s) => {
+      const tm = R.wordTimes(s);
+      s.tokens.forEach((t, i) => {
+        if (t0 === null) t0 = s.start / 1000 + (tm[i] || 0);
+        cur.push(t.w);
+        if (/[.!?…]["»”')]*$/.test(t.w)) { lines.push('[' + tc(t0) + '] ' + cur.join(' ')); cur = []; t0 = null; }
+      });
+    });
+    if (cur.length) lines.push('[' + tc(t0) + '] ' + cur.join(' '));
+    return lines.join('\r\n') + '\r\n';
   }
   $('btnTxtOut').onclick = async () => {
     if (!subs.length) { status('No hay subtítulos para guardar.', 'err'); return; }
