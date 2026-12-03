@@ -13,13 +13,14 @@
   const $ = (id) => document.getElementById(id);
 
   // ---------- estado ----------
-  const NUMS = ['estilo', 'esc', 'retraso', 'vel', 'tam', 'posX', 'posY', 'cpl', 'track2', 'bordeW', 'kar', 'cajaM', 'cajaR', 'glowI', 'glowR', 'sombra', 'fOp', 'fMargen', 'fRed'];
+  const NUMS = ['estilo', 'esc', 'retraso', 'vel', 'tam', 'posX', 'posY', 'cpl', 'track2', 'bordeW', 'kar', 'cajaM', 'cajaR', 'glowI', 'glowR', 'sombra', 'fOp', 'fMargen', 'fRed', 'junta'];
   const COLS = ['colReg', 'colBold', 'colBorde', 'colAct', 'colCaja', 'fColor'];
   const STYLE_IDS = NUMS.concat(COLS, ['fontReg', 'fontBold']);
   const CARDS = {
     clasico: { dis: 1, kar: 0, esc: 100, cpl: 18, fontReg: 'SegoeUI', fontBold: 'SegoeUI-Bold', caps: false },
     tipo:    { dis: 3, kar: 0, esc: 200, cpl: 26, fontReg: 'SegoeUI', fontBold: 'SegoeUI-Bold', caps: false },
-    karaoke: { dis: 1, kar: 1, esc: 100, cpl: 16, fontReg: 'SegoeUI-Bold', fontBold: 'SegoeUIBlack', caps: true, track2: -20 }
+    karaoke: { dis: 1, kar: 1, esc: 100, cpl: 16, fontReg: 'SegoeUI-Bold', fontBold: 'SegoeUIBlack', caps: true, track2: -20 },
+    recorte: { dis: 4, kar: 0, esc: 120, cpl: 18, fontReg: 'SegoeUI-Bold', fontBold: 'SegoeUI-BoldItalic', caps: false, estilo: 3, sombra: 0 }
   };
   let subs = [];               // { start: ms, end: ms, tokens: [{ w, b }], wordStarts?: [s] }
   let media = null;            // { path, hasVideo, W, H, fps, fpsStr, dur }
@@ -71,6 +72,7 @@
     if (s.dis) dis = +s.dis;
     if (s.align) setAlign(+s.align);
     if (s.card) setCard(s.card, false);
+    $('rowJunta').style.display = dis === 4 ? '' : 'none';
     $('fOpR').value = $('fOp').value; $('glowIR').value = $('glowI').value;
     syncFontSel(); loadFaces();
   }
@@ -99,7 +101,7 @@
     document.querySelectorAll('.styleCard').forEach((c) => c.classList.toggle('on', c.dataset.card === name));
     if (!setDefaults) return;
     const d = CARDS[name];
-    dis = d.dis;
+    dis = d.dis; $('rowJunta').style.display = dis === 4 ? '' : 'none';
     Object.keys(d).forEach((k) => { if ($(k) && k !== 'caps') $(k).value = d[k]; });
     $('caps').checked = d.caps;
     syncFontSel(); loadFaces(); renderList();
@@ -485,7 +487,7 @@
     for (let i = a; i <= b; i++) t[i].b = true;
   }
   function applyRule(s) {
-    const rule = $('rule').value, t = s.tokens;
+    const rule = $('rule').value, t = s.tokens.filter((x) => !x.emo);
     t.forEach((x) => { x.b = false; });
     if (rule === 'phrase') pickPhrase(t, 3);
     else if (rule === 'keyword') pickPhrase(t, 1);
@@ -501,6 +503,160 @@
   $('rule').onchange = () => { syncRuleUI(); save(); };
   $('btnRule').onclick = () => { applyRuleAll(); changed(); };
   $('caps').onchange = () => { renderList(); save(); };
+
+  const nodeRequire = require, extPath = () => __dirname, emoOk = () => dis !== 4, effVals = () => ({ posX: $('posX').value, posY: $('posY').value }), render = () => changed();
+  let pvIndex = 0;
+  R.onEmoji = () => queuePv();
+  // ---------- emojis (Microsoft Fluent 3D incluido + los propios del usuario) ----------
+  const fileUrl = (p) => 'file:///' + encodeURI(p.replace(/\\/g, '/').replace(/^\/+/, '')).replace(/#/g, '%23').replace(/\?/g, '%3F').replace(/'/g, '%27');
+  let emoSub = null, emoBusy = false;
+  const eDir = (d) => nodeRequire('path').join(wBase(), d);
+  function ownList() {
+    const fs = nodeRequire('fs'), path = nodeRequire('path'), out = [];
+    [localStorage.getItem('sb_emoDir') || '', eDir('emoji-propios')].forEach((d) => {
+      if (!d) return;
+      try { fs.readdirSync(d).filter((n) => /\.(png|jpe?g)$/i.test(n)).slice(0, 6000).forEach((n) => out.push({ f: path.join(d, n), n: n.replace(/\.[^.]+$/, '') })); } catch (e) {}
+    });
+    return out;
+  }
+  // 1f525, u1f525, emoji_u1f525, fire_1f525... -> 1f525 (sin fe0f)
+  const emoCode = (n) => { const m = n.toLowerCase().match(/(?:^|[^0-9a-z]|u)((?:[0-9a-f]{4,5}|[23][0-9a-f]|a9|ae)(?:[-_](?:[0-9a-f]{4,5}))*)$/); return m ? m[1].replace(/_/g, '-').split('-').filter((x) => x !== 'fe0f').join('-') : ''; };
+  let ownCache = null;
+  function emoItems(q) {
+    if (!ownCache) { ownCache = { list: ownList(), by: {} }; ownCache.list.forEach((o) => { o.c = emoCode(o.n); if (o.c) ownCache.by[o.c] = o.f; }); }
+    const E = window.CPT_EMOJI || { list: [] }, known = new Set(E.list.map((x) => x[0]));
+    const nq = q.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim(), hit = (t) => !nq || nq.split(/\s+/).every((p) => t.indexOf(p) >= 0);
+    const own = ownCache.list.filter((o) => !known.has(o.c) && hit(o.n.toLowerCase())).map((o) => ({ g: o.n, name: o.n, own: o.f }));
+    const std = E.list.filter((x) => hit(x[3])).map((x) => ({ g: x[1], name: x[2], code: x[0], path: x[4], size: x[5], inc: x[6], own: ownCache.by[x[0]] }));
+    if (nq) std.sort((a, b) => (b.name.toLowerCase().normalize('NFD').indexOf(nq) === 0) - (a.name.toLowerCase().normalize('NFD').indexOf(nq) === 0));
+    return own.concat(std);
+  }
+  // archivo definitivo: se copia a una carpeta fija del equipo para que el proyecto no pierda la imagen
+  async function emoFile(it) {
+    if (it.own) return it.own;
+    const fs = nodeRequire('fs'), path = nodeRequire('path'), dst = path.join(eDir('emoji'), it.code + '.png');
+    const good = (f) => { try { const b = fs.readFileSync(f); return b.length === it.size && b[0] === 0x89 && b[1] === 0x50; } catch (e) { return false; } };
+    if (good(dst)) return dst;
+    fs.mkdirSync(eDir('emoji'), { recursive: true });
+    if (it.inc) fs.writeFileSync(dst, fs.readFileSync(path.join(extPath(), 'emoji', it.code + '.png')));
+    else { $('emoMsg').textContent = 'Descargando ' + it.name + '…'; wCancel = false; await wDownload(window.CPT_EMOJI.base + encodeURI(it.path), dst); }
+    if (!good(dst)) { try { fs.unlinkSync(dst); } catch (e) {} throw new Error('No se pudo obtener ese emoji. Revisa tu internet.'); }
+    return dst;
+  }
+  // favoritos: se fijan con la estrella y salen siempre primero
+  const emoKey = (it) => it.code || it.own;
+  const favs = () => { try { return JSON.parse(localStorage.getItem('sb_emoFav') || '[]'); } catch (e) { return []; } };
+  function drawEmoji() {
+    const g = $('emoGrid'), q = $('emoQ').value, all = emoItems(q), F = favs(); g.textContent = '';
+    const one = (it) => {
+      const b = document.createElement('button'), st = document.createElement('span'), on = F.includes(emoKey(it)); b.title = it.name;
+      if (it.own || it.inc) { const im = document.createElement('img'); im.src = it.own ? fileUrl(it.own) : 'emoji/' + it.code + '.png'; im.loading = 'lazy'; b.appendChild(im); } else b.appendChild(document.createTextNode(it.g));
+      st.className = 'st' + (on ? ' on' : ''); st.textContent = '★'; st.title = on ? 'Quitar de favoritos' : 'Fijar en favoritos';
+      st.onclick = (e) => { e.stopPropagation(); const k = emoKey(it); localStorage.setItem('sb_emoFav', JSON.stringify(on ? F.filter((x) => x !== k) : [k].concat(F).slice(0, 60))); drawEmoji(); };
+      b.appendChild(st);
+      b.onclick = () => addEmoji(it);
+      g.appendChild(b);
+    };
+    const head = (t) => { const d = document.createElement('div'); d.className = 'emoT'; d.textContent = t; g.appendChild(d); };
+    const fav = F.map((k) => all.find((it) => emoKey(it) === k)).filter(Boolean);
+    if (fav.length) { head('★ Favoritos'); fav.forEach(one); head('Todos'); }
+    all.filter((it) => !F.includes(emoKey(it))).slice(0, 180).forEach(one);
+    $('emoDirX').style.display = localStorage.getItem('sb_emoDir') ? '' : 'none';
+  }
+  async function addEmoji(it) {
+    if (!emoSub || emoBusy) return;
+    const s = emoSub, mode = $('emoMode').value, why = emoFull(s, mode);
+    if (why) { $('emoMsg').textContent = why; return; }
+    emoBusy = true;
+    try {
+      const e = { f: await emoFile(it), g: it.own && !it.code ? '' : it.g, s: mode === 'line' ? 100 : 160 };
+      const k = Math.min(+$('emoPos').value, s.tokens.length);
+      emoPut(s, e, mode, k);
+      if (subs.indexOf(s) >= 0) { selIndex = subs.indexOf(s); if (!R.activeAt(subs, curTime()) || R.activeAt(subs, curTime()) !== s) seekTo(s); }
+      render(); if (emoSub === s) openEmoji(s, mode === 'line' ? k + 1 : undefined); $('emoMsg').textContent = '';
+    } catch (er) { $('emoMsg').textContent = er.message || String(er); } finally { emoBusy = false; }
+  }
+  function emoFull(s, mode) {
+    if (mode !== 'line') return (s.emos || []).length >= 4 ? 'Máximo 4 emojis fuera de la línea por subtítulo.' : '';
+    if (!emoOk()) return 'El estilo Recorte no lleva emojis en la línea. Ponlo arriba o libre.';
+    return s.tokens.filter((t) => t.emo).length >= 2 ? 'Máximo 2 emojis en la línea por subtítulo.' : '';
+  }
+  function emoPut(s, e, mode, k) {
+    const v = effVals();
+    e.mode = mode;
+    if (mode === 'line') { s.tokens.splice(k === undefined ? s.tokens.length : k, 0, { w: e.g, b: false, emo: e }); return; }
+    s.emos = s.emos || [];
+    if (mode === 'top') { e.x = s.emos.filter((o) => o.mode === 'top').length * 16; e.y = 0; }
+    else { e.x = Math.round(+v.posX) || 50; e.y = Math.max(8, Math.round((+v.posY || 60) - 14)); }
+    s.emos.push(e);
+  }
+  function emoDrop(s, e) {
+    const i = s.tokens.findIndex((t) => t.emo === e); if (i >= 0) s.tokens.splice(i, 1);
+    s.emos = (s.emos || []).filter((o) => o !== e);
+  }
+  // emojis que ya tiene el subtítulo: dónde van, posición y tamaño
+  function drawEmoList(s) {
+    const box = $('emoList'); box.textContent = '';
+    s.tokens.filter((t) => t.emo).map((t) => t.emo).concat(s.emos || []).forEach((e) => {
+      const d = document.createElement('div'); d.className = 'emoIt';
+      const im = document.createElement('img'); im.src = fileUrl(e.f); d.appendChild(im);
+      const m = document.createElement('select'); m.innerHTML = $('emoMode').innerHTML; m.value = e.mode;
+      m.onchange = () => { const at = s.tokens.findIndex((t) => t.emo === e); emoDrop(s, e); const why = emoFull(s, m.value); emoPut(s, e, why ? (at >= 0 ? 'line' : 'free') : m.value, why && at >= 0 ? at : undefined); render(); openEmoji(s); $('emoMsg').textContent = why; };
+      d.appendChild(m);
+      const sl = (txt, key, min, max) => {
+        const l = document.createElement('label'), r = document.createElement('input'), n = document.createElement('input'), t = document.createElement('span');
+        t.textContent = txt; r.type = 'range'; n.type = 'number'; n.style.width = '52px';
+        [r, n].forEach((x) => { x.min = min; x.max = max; x.step = 1; x.value = e[key]; });
+        r.oninput = () => { e[key] = +r.value; n.value = r.value; queuePv(); queueProject(); }; n.oninput = () => { e[key] = +n.value || 0; r.value = n.value; queuePv(); queueProject(); };
+        l.appendChild(t); l.appendChild(r); l.appendChild(n); d.appendChild(l);
+      };
+      if (e.mode === 'free') { sl('Horizontal %', 'x', 0, 100); sl('Vertical %', 'y', 0, 100); }
+      if (e.mode === 'top') { sl('Horizontal %', 'x', -50, 50); sl('Vertical %', 'y', -50, 50); }
+      sl('Tamaño %', 's', 30, 600);
+      const q = document.createElement('button'); q.textContent = 'Quitar'; q.onclick = () => { emoDrop(s, e); render(); openEmoji(s); }; d.appendChild(q);
+      box.appendChild(d);
+    });
+  }
+  function openEmoji(s, pos) {
+    const first = $('emoBox').style.display === 'none';
+    emoSub = s; $('emoBox').style.display = '';
+    const p = $('emoPos'); p.textContent = '';
+    const o0 = document.createElement('option'); o0.value = 0; o0.textContent = 'Al inicio'; p.appendChild(o0);
+    s.tokens.forEach((t, i) => { const o = document.createElement('option'); o.value = i + 1; o.textContent = 'Después de ' + (t.emo ? '(emoji)' : t.w); p.appendChild(o); });
+    p.value = pos === undefined ? s.tokens.length : pos;
+    $('emoPos').style.display = $('emoMode').value === 'line' ? '' : 'none';
+    drawEmoList(s); if (subs.indexOf(s) >= 0) { selIndex = subs.indexOf(s); if (!R.activeAt(subs, curTime()) || R.activeAt(subs, curTime()) !== s) seekTo(s); } queuePv();
+    $('emoFor').textContent = s.tokens.filter((t) => !t.emo).map((t) => t.w).join(' ');
+    if (first) { ownCache = null; drawEmoji(); $('emoQ').focus(); }
+  }
+  $('emoClose').onclick = () => { $('emoBox').style.display = 'none'; emoSub = null; };
+  $('emoQ').oninput = drawEmoji;
+  $('emoMode').onchange = () => { if (emoSub) openEmoji(emoSub); };
+  $('emoWeb').onclick = () => openUrl('https://emojipedia.org/');
+  $('emoDir').onclick = () => {
+    ipcRenderer.invoke('open-dialog', { title: 'Carpeta con tus emojis', properties: ['openDirectory'] }).then((r) => { if (!r) return;
+    localStorage.setItem('sb_emoDir', r[0]); ownCache = null; drawEmoji();
+    $('emoMsg').textContent = ownCache.list.length + ' imágenes propias.'; });
+  };
+  $('emoDirX').onclick = () => { localStorage.removeItem('sb_emoDir'); ownCache = null; drawEmoji(); };
+  document.addEventListener('paste', (e) => {
+    if (!emoSub || !e.clipboardData) return;
+    const it = [...e.clipboardData.items].find((x) => /^image\//.test(x.type)); if (!it) return;
+    e.preventDefault();
+    const im = new Image(), u = URL.createObjectURL(it.getAsFile());
+    im.onload = () => {
+      try {
+        const k = Math.min(1, 512 / Math.max(im.width, im.height)), c = document.createElement('canvas'); c.width = Math.round(im.width * k); c.height = Math.round(im.height * k);
+        c.getContext('2d').drawImage(im, 0, 0, c.width, c.height);
+        const fs = nodeRequire('fs'), path = nodeRequire('path'); fs.mkdirSync(eDir('emoji-propios'), { recursive: true });
+        const n = 'pegado ' + Date.now(), f = path.join(eDir('emoji-propios'), n + '.png');
+        fs.writeFileSync(f, c.toDataURL('image/png').split(',')[1], 'base64');
+        ownCache = null; drawEmoji(); addEmoji({ g: n, name: n, own: f });
+      } catch (er) { $('emoMsg').textContent = er.message; }
+      URL.revokeObjectURL(u);
+    };
+    im.src = u;
+  });
 
   // ---------- lista de subtítulos (editable) ----------
   const fmtT = (ms) => { ms = Math.max(0, Math.round(ms)); const m = Math.floor(ms / 60000), s = Math.floor(ms % 60000 / 1000), c = Math.floor(ms % 1000 / 10); return m + ':' + String(s).padStart(2, '0') + '.' + String(c).padStart(2, '0'); };
@@ -580,6 +736,7 @@
       const ws = document.createElement('div'); ws.className = 'words';
       s.tokens.forEach((t) => {
         const w = document.createElement('span');
+        if (t.emo) { const im = document.createElement('img'); w.className = 'w emo'; w.title = 'Ajustar emoji'; im.src = fileUrl(t.emo.f); w.appendChild(im); w.onclick = (e) => { e.stopPropagation(); openEmoji(s); }; ws.appendChild(w); return; }
         w.className = 'w' + (t.b ? ' b' : '');
         w.textContent = caps ? t.w.toLocaleUpperCase('es') : t.w;
         // clic = bold / regular (se espera un instante por si es doble clic = editar)
@@ -591,18 +748,21 @@
         };
         ws.appendChild(w);
       });
+      (s.emos || []).forEach((e) => { const w = document.createElement('span'), im = document.createElement('img'); w.className = 'w emo'; w.title = 'Ajustar emoji'; w.style.opacity = '.8'; im.src = fileUrl(e.f); w.appendChild(im); w.onclick = (ev) => { ev.stopPropagation(); openEmoji(s); }; ws.appendChild(w); });
+      const em = document.createElement('button'); em.className = 'emoAdd'; em.style.marginLeft = '0'; em.innerHTML = '<img src="emoji/1f60a.png" alt=""><span>Emoji</span>'; em.title = 'Poner un emoji en esta línea'; em.onclick = (e) => { e.stopPropagation(); openEmoji(s); };
       const ed = document.createElement('button'); ed.className = 'ic'; ed.textContent = '✎'; ed.title = 'Editar texto';
       ed.onclick = (e) => {
         e.stopPropagation();
-        const inp = document.createElement('input'); inp.className = 'edit'; inp.value = markText(s);
+        const inp = document.createElement('input'); inp.className = 'edit'; inp.value = markText({ tokens: s.tokens.filter((t) => !t.emo) });
         ws.replaceWith(inp); inp.focus();
         let done = false;
         const commit = (ok) => {
           if (done) return; done = true;
           const tk = tokenize(inp.value.trim());
           if (ok && tk.length) {
-            const same = tk.length === s.tokens.length;
-            s.tokens = tk;
+            const same = tk.length === s.tokens.filter((t) => !t.emo).length;
+            const keep = s.tokens.map((t, i) => [t, i]).filter((x) => x[0].emo);
+            s.tokens = tk; keep.forEach((x) => s.tokens.splice(Math.min(x[1], s.tokens.length), 0, x[0]));
             if (!same) delete s.wordStarts;
           }
           changed();
@@ -619,7 +779,7 @@
       // doble clic en la fila (o en su bloque de la línea de tiempo) = editar el texto
       row._edit = () => { row._dbl = true; ws.querySelectorAll('.w').forEach((x) => clearTimeout(x._t)); if (ws.isConnected) ed.onclick({ stopPropagation() {} }); };
       row.ondblclick = (e) => { if (e.target.tagName === 'INPUT' || e.target.tagName === 'BUTTON') return; e.preventDefault(); row._edit(); };
-      row.append(n, tIn('start'), tIn('end'), ws, ed, add, del);
+      row.append(n, tIn('start'), tIn('end'), ws, em, ed, add, del);
       list.appendChild(row);
     });
     renderTimeline();
@@ -735,6 +895,7 @@
       a.wordStarts = s.wordStarts.slice(0, k);
       b.wordStarts = s.wordStarts.slice(k).map((w) => Math.max(0, w - rel));
     }
+    if (s.emos) { a.emos = s.emos; b.emos = s.emos.map((e) => Object.assign({}, e)); }
     subs.splice(i, 1, a, b); selIndex = i + 1;
     status('Subtítulo ' + (i + 1) + ' cortado en ' + fmtT(T) + '.', 'ok');
     changed();
@@ -746,6 +907,7 @@
     const m = { start: s.start, end: n.end, tokens: s.tokens.concat(n.tokens).map((t) => Object.assign({}, t)) };
     if (s.wordStarts && n.wordStarts && s.wordStarts.length === s.tokens.length && n.wordStarts.length === n.tokens.length)
       m.wordStarts = s.wordStarts.concat(n.wordStarts.map((w) => w + (n.start - s.start) / 1000));
+    if (s.emos || n.emos) m.emos = (s.emos || []).concat(n.emos || []).slice(0, 4);
     subs.splice(i, 2, m); selIndex = i;
     changed();
   }
@@ -1299,7 +1461,7 @@
     };
     try {
       await loadFaces();
-      await document.fonts.ready;
+      await document.fonts.ready; await R.emoReady(subs);
       const ec = document.createElement('canvas'); ec.width = W; ec.height = H;
       const ctx = ec.getContext('2d', { willReadFrequently: true });
       const style = curStyle();
@@ -1350,6 +1512,269 @@
       queuePv();
     }
   }
+  // =================== Clips (mismo motor que el panel: clips.js y cut.js) ===================
+  const L_ENGINE = { url: 'https://github.com/ggml-org/llama.cpp/releases/download/b12966/llama-b12966-bin-win-vulkan-x64.zip', size: 38595223, sha: '5803fbd79b68de51b2ad75fa86002807c1d2112c43bba9fe3d4460a0afcbe5ff' };
+  const L_MODEL = { url: 'https://huggingface.co/Qwen/Qwen3-4B-GGUF/resolve/bc640142c66e1fdd12af0bd68f40445458f3869b/Qwen3-4B-Q4_K_M.gguf', file: 'Qwen3-4B-Q4_K_M.gguf', size: 2497280256, sha: '7485fe6f11af29433bc51cab58009521f205840f5b4ae3a32fa7f92e8534fdf5' };
+  (function clipsTab() {
+    const KEY = 'sb_clips', ids = ['clMode', 'clAsk', 'clMin', 'clMax', 'clN', 'clFmt', 'clSil', 'clType', 'clHook', 'clCtx', 'clClose', 'clAll'];
+    $('clHook').value = 'auto'; $('clCtx').value = 'auto';
+    const isChk = (i) => $(i).type === 'checkbox';
+    try { const s = JSON.parse(localStorage.getItem(KEY) || '{}'); ids.forEach((i) => { if (s[i] !== undefined) { if (isChk(i)) $(i).checked = s[i]; else $(i).value = s[i]; } }); } catch (e) {}
+    const saveC = () => { const s = {}; ids.forEach((i) => { s[i] = isChk(i) ? $(i).checked : $(i).value; }); try { localStorage.setItem(KEY, JSON.stringify(s)); } catch (e) {} };
+    ids.forEach((i) => $(i).addEventListener('change', saveC));
+    const TYPE_HINT = { libre: 'Los mejores momentos, sin estructura fija.', historia: 'Gancho, inicio, desarrollo y cierre del mismo relato.', directo: 'Momentos espontáneos seguidos: reacciones, bromas, respuestas.', grano: 'Arranca con la frase fuerte y termina al decirla. Conviene 10 a 30 s.', tutorial: 'Qué se logra, los pasos en orden y el resultado.' };
+    const typeHint = () => { $('clTypeHint').textContent = TYPE_HINT[$('clType').value]; };
+    $('clType').addEventListener('change', () => { const t = CPTClips.TYPES[$('clType').value]; $('clHook').value = t.hook; $('clCtx').value = t.ctx; $('clClose').value = t.close; const d = { historia: [30, 90], directo: [20, 60], grano: [8, 25], tutorial: [20, 60] }[$('clType').value]; if (d) { $('clMin').value = d[0]; $('clMax').value = d[1]; } typeHint(); saveC(); });
+    typeHint();
+    const opts = () => ({ hook: $('clHook').value, ctx: $('clCtx').value, close: $('clClose').value });
+    const msg = (m, k) => { $('clStatus').textContent = m; $('clStatus').className = k || ''; };
+    const info = (m, p) => { $('clInfo').textContent = m; if (p !== undefined) $('clBar').style.width = Math.max(0, Math.min(100, p)) + '%'; };
+    if (!nodeRequire) {
+      $('clNoAe').style.display = '';
+      $('tabClips').querySelectorAll('details').forEach((el) => { el.style.opacity = '.45'; el.style.pointerEvents = 'none'; });
+      return;
+    }
+    const fs = require('fs'), os = require('os'), path = require('path'), http = require('http'), cp = require('child_process');
+    const hms = (s) => { s = Math.max(0, Math.round(s)); const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60); return (h ? h + ':' + String(m).padStart(2, '0') : m) + ':' + String(s % 60).padStart(2, '0'); };
+    let src = null, data = null, found = [], busy = false, stop = false, req = null, server = null;
+
+    // ---------- IA
+    function call(port, pth, body, ms) {
+      return new Promise((ok, no) => {
+        const b = body ? Buffer_(JSON.stringify(body)) : null;
+        req = http.request({ host: '127.0.0.1', port, path: pth, method: body ? 'POST' : 'GET', headers: b ? { 'Content-Type': 'application/json', 'Content-Length': b.length } : {} }, (r) => {
+          const d = []; r.on('data', (x) => d.push(x)); r.on('end', () => { const t = Buffer.concat(d).toString('utf8'); if (r.statusCode === 200) ok(t); else no(new Error('La IA respondió ' + r.statusCode + ': ' + t.slice(0, 140))); });
+        });
+        req.setTimeout(ms || 600000, () => req.destroy(new Error('La IA tardó demasiado.')));
+        req.on('error', no);
+        if (b) req.write(b);
+        req.end();
+      });
+    }
+    const Buffer_ = (s) => Buffer.from(s, 'utf8');
+    const localReady = () => fs.existsSync(path.join(wBase(), 'llama', 'llama-server.exe')) && (() => { try { return fs.statSync(path.join(wBase(), 'models', L_MODEL.file)).size === L_MODEL.size; } catch (e) { return false; } })();
+    async function ollama() {
+      try {
+        const m = JSON.parse(await call(11434, '/api/tags', null, 2500)).models.map((x) => x.name).filter((n) => !/embed|bge|minilm|cloud/i.test(n));
+        const pref = [/^qwen3(?!.*(0\.6|1\.7))/i, /^qwen2\.5:(7|14|32)/i, /^gemma3/i, /^llama3/i, /^mistral/i];
+        for (const p of pref) { const h = m.find((n) => p.test(n)); if (h) return h; }
+        return m[0] || '';
+      } catch (e) { return ''; }
+    }
+    async function refreshAi() {
+      const o = await ollama(), l = localReady(), s = $('clAi');
+      s.textContent = '';
+      const add = (v, t) => { const x = document.createElement('option'); x.value = v; x.textContent = t; s.appendChild(x); };
+      if (o) add('ollama|' + o, 'Ollama · ' + o);
+      if (l) add('local', 'IA de Captionation · Qwen3 4B');
+      if (!o && !l) add('', 'No hay IA en este equipo');
+      $('clGet').style.display = l ? 'none' : '';
+      $('clAiHint').textContent = o || l ? 'La IA corre en tu equipo: nada sale a internet.' : 'Sin IA puedes usar el modo Automático. Para escribir una indicación hace falta una IA local (opcional).';
+    }
+    const ONLY_AI = ['ask', 'ai'];
+    function syncMode() {
+      const m = $('clMode').value;
+      $('clAskRow').style.display = m === 'ask' ? '' : 'none';
+      $('clAiBox').style.display = ONLY_AI.includes(m) ? '' : 'none';
+      if (ONLY_AI.includes(m)) refreshAi();
+    }
+    $('clMode').addEventListener('change', syncMode);
+    $('clGet').onclick = async () => {
+      if (busy) return;
+      const gb = (L_MODEL.size / 1e9).toFixed(1).replace('.', ',');
+      if (!window.confirm('DESCARGA OPCIONAL\n\nPara que Captionation entienda indicaciones escritas se descargan a tu equipo:\n\n• Motor llama.cpp (' + mb(L_ENGINE.size) + ', licencia MIT, github.com/ggml-org)\n• Modelo Qwen3 4B (' + gb + ' GB, licencia Apache 2.0, huggingface.co/Qwen)\n\nSolo se hace una vez. Corre sin internet y sin costo. En equipos sin tarjeta gráfica será más lento.\nUna IA puede equivocarse: revisa los clips antes de publicarlos.\n\nSi no lo descargas, el modo Automático sigue funcionando.\n\n¿Descargar ahora?')) return;
+      lock(true); wCancel = false;
+      try { await getLocal(); info('IA lista.', 100); await refreshAi(); } catch (e) { info(e.message || String(e), 0); } finally { lock(false); }
+    };
+    async function getLocal() {
+      const base = wBase(), dir = path.join(base, 'llama'), exe = path.join(dir, 'llama-server.exe');
+      fs.mkdirSync(path.join(base, 'models'), { recursive: true });
+      const fetchOk = async (o, dst, txt) => {
+        const part = dst + '.part';
+        await wDownload(o.url, part, (g) => info(txt + ' ' + mb(g) + ' de ' + mb(o.size), g / o.size * 100));
+        info('Verificando la descarga…', 100);
+        if (fs.statSync(part).size !== o.size || await wSha256(part) !== o.sha) { try { fs.unlinkSync(part); } catch (e) {} throw new Error('La descarga no es válida (huella distinta). Intenta de nuevo.'); }
+        fs.renameSync(part, dst);
+      };
+      if (!fs.existsSync(exe)) {
+        const zip = path.join(base, 'llama.zip');
+        await fetchOk(L_ENGINE, zip, 'Descargando el motor…');
+        const q = (p) => "'" + p.replace(/'/g, "''") + "'";
+        await new Promise((ok, no) => cp.execFile('powershell', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', 'Expand-Archive -LiteralPath ' + q(zip) + ' -DestinationPath ' + q(dir) + ' -Force'], { windowsHide: true }, (e) => (e ? no(e) : ok())));
+        try { fs.unlinkSync(zip); } catch (e) {}
+        if (!fs.existsSync(exe)) throw new Error('No se pudo instalar el motor de IA.');
+      }
+      const mod = path.join(base, 'models', L_MODEL.file);
+      if (!localReady()) await fetchOk(L_MODEL, mod, 'Descargando el modelo…');
+    }
+    async function startLocal() {
+      const port = 21000 + Math.floor(Math.random() * 20000), dir = path.join(wBase(), 'llama');
+      server = cp.spawn(path.join(dir, 'llama-server.exe'), ['-m', path.join(wBase(), 'models', L_MODEL.file), '-c', '12288', '-ngl', '99', '--host', '127.0.0.1', '--port', String(port), '--parallel', '1'], { windowsHide: true, cwd: dir, stdio: 'ignore' });
+      let dead = false; server.on('exit', () => { dead = true; }); server.on('error', () => { dead = true; });
+      for (let i = 0; i < 180 && !dead && !stop; i++) { try { await call(port, '/health', null, 2000); return port; } catch (e) { await new Promise((r) => setTimeout(r, 700)); } }
+      throw new Error(stop ? 'Cancelado' : 'La IA no pudo arrancar en este equipo.');
+    }
+    let used = '';
+    // suelta el modelo: si no, Ollama se queda con casi toda la memoria de la tarjeta y After Effects no puede mostrar los clips
+    async function freeAi() {
+      endAi();
+      const m = used; if (!m) return; used = '';
+      try {
+        await call(11434, '/api/generate', { model: m, keep_alive: 0 }, 4000);
+        for (let i = 0; i < 12; i++) { if (!JSON.parse(await call(11434, '/api/ps', null, 2000)).models.some((x) => x.name === m)) break; await new Promise((r) => setTimeout(r, 250)); }
+      } catch (e) {}
+    }
+    function endAi() { try { if (server) server.kill(); } catch (e) {} server = null; }
+    window.addEventListener('unload', endAi);
+    async function makeChat() {
+      const v = $('clAi').value;
+      if (!v) throw new Error('No hay IA en este equipo. Usa el modo Automático o la descarga opcional.');
+      if (v.indexOf('ollama|') === 0) {
+        const model = v.slice(7); used = model;
+        return async (sys, user, schema) => {
+          const body = { model, stream: false, format: schema, keep_alive: '1m', options: { num_ctx: 8192, temperature: 0.2 }, messages: [{ role: 'system', content: sys }, { role: 'user', content: user }] };
+          if (/qwen3|deepseek-r1|gpt-oss/i.test(model)) body.think = false;
+          return JSON.parse(await call(11434, '/api/chat', body)).message.content;
+        };
+      }
+      info('Arrancando la IA…', 10);
+      const port = await startLocal();
+      return async (sys, user, schema) => JSON.parse(await call(port, '/v1/chat/completions', { temperature: 0.2, chat_template_kwargs: { enable_thinking: false }, response_format: { type: 'json_schema', json_schema: { name: 'r', schema } }, messages: [{ role: 'system', content: sys }, { role: 'user', content: user }] })).choices[0].message.content;
+    }
+
+    // ---------- fuente y transcripción
+    async function read() {
+      if (!media) throw new Error('Primero abre un video.');
+      if (!media.hasVideo || !media.hasAudio) throw new Error('Para hacer clips hace falta un video con voz.');
+      src = { kind: 'media', path: media.path, from: 0, to: media.dur }; data = null;
+    }
+    async function transcribe() {
+      if (!subs.length) { wBusy = false; await $('btnWhisper').onclick(); wBusy = true; if (!subs.length) throw new Error($('wStatus').textContent || 'No se pudo transcribir.'); }
+      const words = [];
+      subs.forEach((s) => {
+        const tm = R.wordTimes(s), real = s.tokens.map((t, i) => ({ t, at: tm[i] })).filter((x) => !x.t.emo && x.t.w);
+        real.forEach((x, i) => words.push({ t: x.t.w, b: !!x.t.b, from: Math.round(s.start + x.at * 1000), to: Math.round(i + 1 < real.length ? s.start + real[i + 1].at * 1000 : s.end) }));
+      });
+      const wav = path.join(os.tmpdir(), 'cs_audio_' + Date.now() + '.wav');
+      try {
+        info('Analizando el audio…', 5);
+        await runFfmpeg(['-y', '-hide_banner', '-i', src.path, '-vn', '-ac', '1', '-ar', '16000', '-c:a', 'pcm_s16le', wav]);
+        data = { words, db: CPTCut.parseWav(new Uint8Array(fs.readFileSync(wav))).db };
+      } finally { try { fs.unlinkSync(wav); } catch (e) {} }
+    }
+    function lock(b) { busy = b; wBusy = b; $('clGo').disabled = b; $('clBuild').disabled = b || !found.length; $('clStop').style.display = b ? '' : 'none'; }
+    $('clStop').onclick = () => { stop = true; wCancel = true; try { if (wProc) wProc.kill(); } catch (e) {} try { if (ffProc) ffProc.kill(); } catch (e) {} try { if (req) req.destroy(new Error('Cancelado')); } catch (e) {} endAi(); };
+    $('clGo').onclick = async () => {
+      if (busy || exporting || wBusy) return;
+      saveC(); msg(''); stop = false; wCancel = false;
+      const mode = $('clMode').value, ask = mode === 'ask' ? $('clAsk').value.trim() : '';
+      if (mode === 'ask' && !ask) { msg('Escribe qué quieres buscar.', 'err'); return; }
+      const min = Math.max(3, +$('clMin').value || 20), max = Math.max(min + 2, +$('clMax').value || 60), n = Math.max(1, Math.min(30, +$('clN').value || 5));
+      lock(true); found = []; $('clList').textContent = '';
+      try {
+        if (ONLY_AI.includes(mode)) { await refreshAi(); if (!$('clAi').value) throw new Error('No hay IA en este equipo. Usa el modo Automático o la descarga opcional.'); }
+        await read();
+        await transcribe();
+        if (stop) throw new Error('Cancelado');
+        let chat = null;
+        if (mode === 'auto') found = CPTClips.auto(data.words, data.db, { min, max, n, type: $('clType').value });
+        else { chat = await makeChat(); found = await CPTClips.ai(data.words, data.db, { min, max, n, ask, type: $('clType').value }, chat, (k, t) => info('La IA lee el video… parte ' + (k + 1) + ' de ' + t, 15 + 80 * k / t)); }
+        const op = opts();
+        if (found.length && (op.hook !== 'no' || op.ctx !== 'no' || op.close !== 'no')) await CPTClips.story(data.words, data.db, found, op, chat, (k, t) => info('Buscando gancho y contexto… clip ' + (k + 1) + ' de ' + t, 95));
+        found.sort((x, y) => y.score - x.score).forEach((c) => { c.on = true; });
+        draw();
+        info('', 100);
+        msg(found.length ? found.length + ' momentos encontrados. Revisa y crea los clips.' : (ask ? 'No encontré nada sobre eso en el video.' : 'No encontré momentos. Baja la duración mínima.'), found.length ? 'ok' : 'err');
+      } catch (e) { info('', 0); msg(stop ? 'Cancelado.' : (e.message || String(e)), 'err'); } finally { if (used) info('Liberando la tarjeta gráfica…'); await freeAi(); info('', 100); lock(false); }
+    };
+    function draw() {
+      const box = $('clList'); box.textContent = '';
+      found.forEach((c) => {
+        const d = document.createElement('div'); d.className = 'cuIt' + (c.score < 0.6 ? ' warn' : '');
+        const h = document.createElement('div'); h.style.cssText = 'display:flex;gap:6px;align-items:center';
+        const k = document.createElement('input'); k.type = 'checkbox'; k.checked = c.on; k.onchange = () => { c.on = k.checked; };
+        const t = document.createElement('input'); t.type = 'text'; t.value = c.title; t.style.cssText = 'flex:1;min-width:0'; t.onchange = () => { c.title = t.value; };
+        const g = document.createElement('button'); g.textContent = 'Ir'; g.title = 'Lleva el cabezal a ese momento'; g.onclick = () => { if (media && media.path === src.path) seekT(c.s); };
+        h.appendChild(k); h.appendChild(t); h.appendChild(g);
+        const m = document.createElement('div'); m.className = 'said'; m.textContent = hms(src.from + c.s) + ' – ' + hms(src.from + c.e) + ' · ' + Math.round(c.e - c.s) + ' s · ' + Math.round(c.score * 100) + '%' + (c.reason ? ' · ' + c.reason : '');
+        const x = document.createElement('div'); x.className = 'said'; x.textContent = c.text.length > 220 ? c.text.slice(0, 220) + '…' : c.text;
+        d.appendChild(h); d.appendChild(m);
+        // partes: gancho y contexto se pueden quitar
+        const NAMES = { hook: 'Gancho', ctx: 'Contexto', close: 'Cierre' };
+        (c.parts || []).filter((p) => NAMES[p.kind]).forEach((p) => {
+          const l = document.createElement('label'), b = document.createElement('input'), t2 = document.createElement('span');
+          l.className = 'said'; l.style.cssText = 'display:flex;gap:6px;align-items:flex-start;color:var(--tx)';
+          b.type = 'checkbox'; b.checked = p.on; b.onchange = () => { p.on = b.checked; };
+          t2.textContent = NAMES[p.kind] + ' (' + hms(src.from + p.s) + '): “' + p.text + '”';
+          l.appendChild(b); l.appendChild(t2); d.appendChild(l);
+        });
+        // buscarlo solo en este clip
+        const bs = document.createElement('button'); bs.textContent = (c.parts || []).some((p) => NAMES[p.kind]) ? 'Buscar otra vez' : 'Buscar gancho y contexto'; bs.style.cssText = 'font-size:10px;padding:2px 7px;margin-top:4px';
+        bs.onclick = async () => {
+          if (busy) return; lock(true); stop = false; msg('Buscando…');
+          try { const o = { hook: 'yes', ctx: 'yes', close: $('clClose').value === 'no' ? 'no' : 'auto' }; await CPTClips.story(data.words, data.db, [c], o, $('clMode').value !== 'auto' ? await makeChat() : null); msg((c.parts || []).length > 1 ? 'Listo.' : 'No encontré un gancho ni un contexto que sirvan.', 'ok'); draw(); }
+          catch (e) { msg(e.message || String(e), 'err'); } finally { await freeAi(); lock(false); }
+        };
+        d.appendChild(x); d.appendChild(bs); box.appendChild(d);
+      });
+    }
+    $('clBuild').onclick = async () => {
+      const use = found.filter((c) => c.on);
+      if (busy || !use.length) { msg('Elige al menos un momento.', 'err'); return; }
+      lock(true); msg('Creando los clips…'); stop = false;
+      try {
+        await freeAi();
+        const dur = src.to - src.from, thr = CPTCut.threshold(data.db, 0, dur);
+        const clips = use.map((c) => {
+          const LABEL = { hook: 'gancho', ctx: 'contexto', body: '', close: 'cierre' }, ps = (c.parts || [{ kind: 'body', a: c.a, b: c.b, s: c.s, e: c.e, on: true }]).filter((p) => p.on || p.kind === 'body');
+          const parts = ps.map((p) => {
+            const prev = data.words[p.a - 1], next = data.words[p.b + 1];
+            let s = Math.max(0, p.s - 0.15), e = Math.min(dur, p.e + (p.kind === 'body' ? 0.3 : 0.18));
+            if (prev && s < prev.to / 1000) s = Math.min(p.s, Math.max(s, (prev.to / 1000 + p.s) / 2));
+            if (next && e > next.from / 1000) e = Math.max(p.e, (next.from / 1000 + p.e) / 2);
+            const pieces = $('clSil').checked ? CPTCut.speech(data.db, s, e, thr, 0.4).map((x) => [src.from + Math.max(s, x[0] - 0.1), src.from + Math.min(e, x[1] + 0.15)]) : [];
+            return { from: src.from + s, to: src.from + e, label: ps.length > 1 ? (LABEL[p.kind] || 'desarrollo') : '', pieces };
+          });
+          return { title: c.title, reason: c.reason, parts };
+        });
+        await build(clips);
+      } catch (e) { msg(stop ? 'Cancelado.' : (e.message || String(e)), 'err'); } finally { info('', 100); lock(false); }
+    };
+    // cada clip: se cortan sus tramos del video original, se unen y se guarda con sus subtítulos
+    async function build(clips) {
+      const dir = path.join(path.dirname(src.path), path.parse(src.path).name + ' clips'); fs.mkdirSync(dir, { recursive: true });
+      const fmt = $('clFmt').value, m0 = media, style = collectStyle(), brand = $('preset').value, made = [], clean = (t) => t.replace(/[\\/:*?"<>|\r\n]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 60) || 'clip';
+      let W = m0.W, H = m0.H, crop = '';
+      if (fmt === 'v') { W = 1080; H = 1920; } else if (fmt === 'q') { W = H = 1080; }
+      if (fmt !== 'same') crop = 'scale=' + W + ':' + H + ':force_original_aspect_ratio=increase:flags=lanczos,crop=' + W + ':' + H + ',';
+      const list = clips.map((c, i) => ({ name: String(i + 1).padStart(2, '0') + ' ' + clean(c.title), segs: [].concat(...c.parts.map((p) => (p.pieces.length ? p.pieces : [[p.from, p.to]]))) }));
+      if ($('clAll').checked && list.length > 1) list.push({ name: 'Todos los clips', segs: [].concat(...list.map((x) => x.segs)) });
+      for (let i = 0; i < list.length; i++) {
+        const it = list[i], total = it.segs.reduce((a, x) => a + x[1] - x[0], 0);
+        let out = path.join(dir, it.name + '.mp4'), n = 2; while (fs.existsSync(out)) out = path.join(dir, it.name + ' ' + n++ + '.mp4');
+        const args = ['-y', '-hide_banner', '-loglevel', 'error', '-stats']; let g = '';
+        it.segs.forEach((x, k) => { args.push('-ss', x[0].toFixed(3), '-t', (x[1] - x[0]).toFixed(3), '-i', src.path); g += '[' + k + ':v:0]' + crop + 'setsar=1,fps=' + m0.fpsStr + '[v' + k + '];[' + k + ':a:0]aresample=48000:async=1:first_pts=0[a' + k + '];'; });
+        g += it.segs.map((x, k) => '[v' + k + '][a' + k + ']').join('') + 'concat=n=' + it.segs.length + ':v=1:a=1[v][a]';
+        const tmp = path.join(os.tmpdir(), 'cs_clip_' + Date.now() + '.txt'); fs.writeFileSync(tmp, g); // por archivo: con muchos silencios la orden sería demasiado larga
+        try {
+          await runFfmpeg(args.concat(['-/filter_complex', tmp, '-map', '[v]', '-map', '[a]', '-fps_mode', 'cfr', '-r', m0.fpsStr, '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '18', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '192k', '-movflags', '+faststart', out]), (l) => {
+            const t = l.match(/time=(\d+):(\d+):(\d+(?:\.\d+)?)/); if (t) info('Clip ' + (i + 1) + ' de ' + list.length + '…', (i + Math.min(1, (+t[1] * 3600 + +t[2] * 60 + +t[3]) / total)) / list.length * 100);
+          });
+        } catch (e) { try { fs.unlinkSync(out); } catch (e2) {} throw e; } finally { try { fs.unlinkSync(tmp); } catch (e) {} }
+        if (stop) throw new Error('Cancelado');
+        // subtítulos del clip, con las mismas negritas
+        const words = []; let off = 0;
+        it.segs.forEach((x) => { data.words.forEach((w) => { const mid = (w.from + w.to) / 2000; if (mid >= x[0] && mid < x[1]) words.push({ t: w.t, b: w.b, from: Math.round((off + Math.max(0, w.from / 1000 - x[0])) * 1000), to: Math.round((off + Math.min(x[1], w.to / 1000) - x[0]) * 1000) }); }); off += x[1] - x[0]; });
+        const sb = wSegment(words, Math.max(8, +$('wMax').value || 26)); let q = 0; sb.forEach((z) => z.tokens.forEach((t) => { t.b = words[q++].b; }));
+        localStorage.setItem('cs_proj:' + out.toLowerCase(), JSON.stringify({ subs: sb, style, brand, palette, inT: null, outT: null, rangeMode: 'all', pos: 0, t: Date.now() }));
+        if (!tabs.includes(out)) tabs.push(out); made.push(out); storeTabs(); renderTabs();
+      }
+      msg('Listo: ' + made.length + ' clips en\n' + dir + '\nCada uno está en su pestaña, con sus subtítulos puestos.', 'ok');
+    }
+    syncMode(); lock(false);
+  })();
+
+
   // para las pruebas automáticas (tools/prueba-app.js)
   window.CS = { plainText: () => plainText(), openMedia, runExport, getSubs: () => subs, setSubs: (s) => { subs = s; changed(); }, seek: (t) => { vid.currentTime = t; queuePv(); } };
 

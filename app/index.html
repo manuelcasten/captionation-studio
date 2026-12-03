@@ -134,6 +134,14 @@
   #brandBar button.on { background:var(--acc); border-color:var(--acc); color:#fff; }
   #brandBar .none { color:var(--dim); font-size:11px; }
   ::-webkit-scrollbar { width:10px; height:10px; } ::-webkit-scrollbar-thumb { background:#2a2a30; } ::-webkit-scrollbar-track { background:transparent; }
+  .s4 { line-height:.72; } .s4 b { display:block; font-size:14px; font-weight:900; } .s4 i { position:relative; font-size:15px; -webkit-text-stroke:3px #1b1b1b; paint-order:stroke fill; }
+  #emoBox { border:1px solid var(--acc); border-radius:4px; padding:6px 8px; margin:6px 0; } #emoGrid { display:grid; grid-template-columns:repeat(auto-fill, 34px); gap:3px; max-height:190px; overflow:auto; margin:4px 0; }
+  #emoGrid button { width:34px; height:34px; padding:3px; background:#1b1b1b; font-size:18px; line-height:1; } #emoGrid img { width:26px; height:26px; object-fit:contain; display:block; }
+  .emoIt { display:flex; flex-wrap:wrap; gap:6px; align-items:center; border-top:1px solid var(--line); padding:5px 0; font-size:11px; } .emoIt img { width:24px; height:24px; object-fit:contain; } .emoIt label { display:flex; gap:4px; align-items:center; color:var(--dim); flex:1 1 90px; } .emoIt input[type=range] { min-width:50px; }
+  .w.emo { padding:0 2px; } .w.emo img { height:16px; vertical-align:middle; } .emoAdd { margin-left:auto; flex:0 0 auto; display:flex; gap:4px; align-items:center; padding:2px 7px 2px 4px; font-size:10px; border-radius:99px; border-color:var(--acc); background:transparent; } .emoAdd img { width:16px; height:16px; } .emoAdd:hover { background:var(--acc); } .emoT { font-size:10px; color:var(--dim); text-transform:uppercase; letter-spacing:.06em; grid-column:1/-1; } #emoGrid button { position:relative; } #emoGrid .st { position:absolute; right:-2px; top:-5px; font-size:12px; line-height:1; color:var(--dim); opacity:0; padding:1px; } #emoGrid button:hover .st, #emoGrid .st.on { opacity:1; } #emoGrid .st.on { color:var(--yel); }
+  .cuIt { border:1px solid var(--line); border-left:3px solid var(--ok); border-radius:4px; padding:6px 8px; margin-bottom:5px; } .cuIt.warn { border-left-color:var(--yel); } .cuIt.miss { border-left-color:var(--err); }
+  .cuIt b { font-weight:600; display:block; } .cuIt .said { color:var(--dim); font-size:11px; margin:2px 0; } .cuIt select { width:100%; font-size:11px; } textarea { font:inherit; color:var(--tx); background:#1b1b1b; border:1px solid var(--line); border-radius:4px; padding:6px; }
+  #emoBox { max-height:min(300px, 40vh); overflow:auto; flex:0 0 auto; } #emoGrid { max-height:120px; } #right { overflow-x:hidden; } #secClips .row { flex-wrap:wrap; } #secClips select, #secClips input[type=text] { min-width:0; max-width:100%; }
 </style>
 </head>
 <body>
@@ -178,6 +186,16 @@
         <button id="btnSrt">Guardar .srt</button>
         <button id="btnTxtOut" title="Toda la transcripción como texto corrido (Bloc de notas)">Guardar .txt</button>
       </div>
+  <p class="hint" id="emoTip" style="display:none">¿Emojis? Pulsa <b>Emoji</b> al final de cualquier línea. Son opcionales.</p>
+  <div id="emoBox" style="display:none">
+    <div class="row"><b id="emoFor" style="flex:1 1 auto;font-size:11px"></b><button id="emoClose">Cerrar</button></div>
+    <div class="row"><input type="text" id="emoQ" style="flex:1 1 120px;min-width:0" placeholder="Buscar: fuego, risa, dinero…"><select id="emoMode" style="flex:1 1 100px;min-width:0"><option value="line">En la línea</option><option value="top">Arriba del bloque</option><option value="free">Posición libre</option></select><select id="emoPos" style="flex:1 1 100px;min-width:0"></select></div>
+    <div id="emoGrid"></div>
+    <div id="emoList"></div>
+    <div class="row"><button id="emoDir">Mi carpeta…</button><button id="emoDirX" style="display:none">Quitar carpeta</button><button id="emoWeb">Abrir Emojipedia</button></div>
+    <p class="hint">Ctrl+V pega aquí una imagen copiada y la guarda en tu equipo. En tu carpeta, los archivos llamados como el código (1f525.png) reemplazan a los incluidos.</p>
+    <div id="emoMsg" class="hint"></div>
+  </div>
       <div id="list"></div>
       <p class="hint">Clic en una palabra = bold / regular · doble clic o ✎ = editar texto (*asteriscos* = bold) · los tiempos se editan en las casillas (min:seg.cc) · clic en la fila = ir a ese momento.</p>
     </div>
@@ -228,6 +246,7 @@
         <div class="styleCard" data-card="clasico"><div class="s1">viva <b>la vida loca</b></div><div class="t">Clásico</div></div>
         <div class="styleCard" data-card="tipo"><div class="s2">Si tiene<b>virus</b>o alguna</div><div class="t">Resalte al centro</div></div>
         <div class="styleCard" data-card="karaoke"><div class="s3">LA <span>VIDA</span> LOCA</div><div class="t">Karaoke</div></div>
+        <div class="styleCard" data-card="recorte"><div class="s4"><b>doble</b><i>línea</i></div><div class="t">Recorte</div></div>
       </div>
       <input type="hidden" id="fontReg"><input type="hidden" id="fontBold">
       <div class="row" style="margin-top:8px"><label>Fuente regular</label><select class="fontSel" data-for="fontReg" style="flex:1;min-width:0"></select><button class="pin" data-for="fontReg" title="Fijar esta fuente arriba de la lista">☆</button></div>
@@ -258,7 +277,16 @@
           <option value="5">Máquina de escribir</option>
           <option value="6">Caer desde arriba</option>
           <option value="7">Zoom (desde grande)</option>
+          <option value="8">Estirar (en vertical)</option>
+          <option value="9">Escritura (con cursor)</option>
+          <option value="10">Selector (cursor que arrastra)</option>
+          <option value="11">Caja (tapa cada palabra)</option>
+          <option value="12">Neón (se enciende)</option>
+          <option value="13">Parpadeo (tiras y destellos)</option>
+          <option value="14">Píxel (se arma en cuadros)</option>
         </select></div>
+      <div class="row" id="rowJunta" style="display:none"><label>Recorte: juntar los renglones (%)</label><input type="number" id="junta" min="0" max="250" step="5" value="100"></div>
+      <p class="hint" id="hintE">Selector, Caja, Neón, Parpadeo y Píxel usan el "Color de la caja" de la sección 4.</p>
       <div class="row"><label>Retraso entre palabras (frames)</label><input type="number" id="retraso" min="0" step="1" value="2"></div>
       <div class="row"><label>Duración de la entrada (frames)</label><input type="number" id="vel" min="1" step="1" value="6"></div>
       <div class="row"><label>Tamaño de letra</label><input type="number" id="tam" min="10" step="1" value="85"></div>
@@ -315,9 +343,36 @@
       <div class="row"><div class="bar"><div id="eBar"></div></div></div>
       <div id="status"></div>
     </details>
+    <details id="secClips">
+      <summary>8 · Clips: mejores momentos de un video largo</summary>
+      <p class="hint">Usa la transcripción del video abierto (o transcribe primero). Cada clip se guarda como MP4 y se abre en su pestaña con los subtítulos ya puestos.</p>
+    <div class="row"><label>Tipo de contenido</label><select id="clType"><option value="libre">Libre</option><option value="historia">Historia (inicio, nudo y cierre)</option><option value="directo">Directo o podcast</option><option value="grano">Al grano (una idea)</option><option value="tutorial">Explicación o tutorial</option></select></div>
+    <div class="row" style="margin:0"><span class="said" id="clTypeHint"></span></div>
+    <div class="row"><label>Modo</label><select id="clMode"><option value="auto">Automático (sin IA)</option><option value="ai">Mejores momentos con IA</option><option value="ask">Lo que yo indique (IA)</option></select></div>
+    <div class="row" id="clAskRow"><input type="text" id="clAsk" style="flex:1 1 100%" placeholder="Ej.: donde habla de precios, la anécdota de su mamá, los consejos…"></div>
+    <div id="clAiBox"><div class="row"><label>IA</label><select id="clAi" style="flex:1 1 140px;min-width:0"></select><button id="clGet">Descargar IA (opcional)…</button></div><p class="hint" id="clAiHint" style="margin:0 0 4px"></p></div>
+    <div class="row"><label>Duración de cada clip (s)</label><input type="number" id="clMin" min="3" step="5" value="20" title="Mínimo"><input type="number" id="clMax" min="5" step="5" value="60" title="Máximo"></div>
+    <div class="row"><label>Cuántos clips como máximo</label><input type="number" id="clN" min="1" max="30" step="1" value="5"></div>
+    <div class="row"><label>Gancho al inicio</label><select id="clHook"><option value="no">No buscar</option><option value="auto">Solo si hace falta</option><option value="yes">Siempre que exista</option></select></div>
+    <div class="row"><label>Contexto (presenta el tema)</label><select id="clCtx"><option value="no">No buscar</option><option value="auto">Solo si hace falta</option><option value="yes">Siempre que exista</option></select></div>
+    <div class="row"><label>Cierre</label><select id="clClose"><option value="no">No buscar</option><option value="auto">Solo si hace falta</option></select></div>
+    <div class="row"><button class="primary" id="clGo">Buscar momentos</button><button id="clStop" style="display:none">Cancelar</button></div>
+    <div class="row"><div class="bar"><div id="clBar"></div></div></div>
+    <div id="clInfo" class="hint"></div>
+    <div id="clList"></div>
+    <div class="row"><label>Formato</label><select id="clFmt"><option value="same">Igual al original</option><option value="v">Vertical 9:16 (centrado)</option><option value="q">Cuadrado 1:1 (centrado)</option></select></div>
+    <div class="row"><label><input type="checkbox" id="clSil"> Quitar silencios de cada clip</label></div>
+    <div class="row"><label title="Un video con todos los clips seguidos"><input type="checkbox" id="clAll"> Crear también una con todos seguidos</label></div>
+    <div class="row"><button class="primary" id="clBuild">Crear clips elegidos</button></div>
+    
+    <div id="clStatus" style="white-space:pre-wrap"></div>
+    </details>
     <div id="credit"><span class="wide">Captionation Studio</span> · by <b>Manuel Aldana</b> · <a href="#" id="siteLink" style="color:var(--acc)">manuelcasten.github.io</a></div>
   </aside>
 </main>
+<script src="emoji/index.js"></script>
+<script src="cut.js"></script>
+<script src="clips.js"></script>
 <script src="picker.js"></script>
 <script src="render.js"></script>
 <script src="app.js"></script>
