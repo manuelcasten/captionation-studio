@@ -25,6 +25,7 @@
   #frame video { object-fit:fill; }
   #dropHint { position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:10px; color:var(--dim); text-align:center; pointer-events:none; }
   #dropHint .wide { color:var(--tx); font-size:14px; }
+  #stage.zoomed { cursor:default; } #zoomSeg button { min-width:28px; } #zFit { min-width:52px; }
   #stage.drag { outline:2px dashed var(--acc); outline-offset:-6px; }
   #transport { display:flex; gap:8px; align-items:center; flex:0 0 auto; }
   #transport input[type=range] { flex:1; }
@@ -116,6 +117,17 @@
   .blk .h { position:absolute; top:0; bottom:0; width:7px; cursor:ew-resize; }
   .blk .h.l { left:0; } .blk .h.r { right:0; }
   .blk:hover .h { background:#ffffff30; }
+  #secSeg { display:flex; gap:6px; padding:8px 16px; background:#0f1512; border-bottom:1px solid #19b567; flex:0 0 auto; } #secSeg button { flex:1 1 0; display:flex; align-items:center; justify-content:center; gap:8px; padding:11px 8px; font-size:14px; font-weight:800; background:#15211b; border:1px solid #1f3b2d; color:#9fd9bb; border-radius:6px; } #secSeg button:hover { background:#1b3326; color:#fff; } #secSeg button.on { background:#19b567; border-color:#19b567; color:#fff; } #secSeg svg { width:18px; height:18px; fill:none; stroke:currentColor; stroke-width:1.9; stroke-linecap:round; stroke-linejoin:round; } #secHint { margin:0 0 4px; }
+  #emoGrid button { cursor:grab; } .sub.drop { outline:2px dashed #19b567; outline-offset:-2px; } #frame.drop { outline:3px dashed #19b567; outline-offset:-4px; } .w.drop { box-shadow:-3px 0 0 #19b567; }
+  #tl.an #tlTrack { bottom:calc(var(--lanes, 1) * 22px + 6px); } #tlAnim { position:absolute; left:0; right:0; bottom:3px; height:calc(var(--lanes, 1) * 22px); } #tlAnim .ablk { top:auto; bottom:auto; height:20px; }
+  #tlGrip { height:8px; cursor:ns-resize; background:linear-gradient(#0000 3px, #2c2c31 3px, #2c2c31 5px, #0000 5px); } #tlGrip:hover { background:linear-gradient(#0000 2px, #19b567 2px, #19b567 6px, #0000 6px); }
+  #tlBox { position:absolute; z-index:9; border:1px solid #19b567; background:#19b56733; display:none; pointer-events:none; } .blk.on, .ablk.on { box-shadow:0 0 0 2px #19b567 inset; } #tl:not(.an) #tlAnim { display:none; }
+  .ablk { position:absolute; top:0; bottom:0; border-radius:3px; font-size:10px; line-height:20px; padding:0 5px; overflow:hidden; white-space:nowrap; cursor:grab; background:#3a2a52; color:#e9ddff; border:1px solid #7a54c0; } .ablk.on { background:#7a54c0; color:#fff; border-color:#fff; }
+  #anGrid { display:grid; grid-template-columns:1fr 1fr; gap:6px; margin-top:8px; } #anGrid .grp { grid-column:1/-1; color:var(--dim); font-size:10px; text-transform:uppercase; letter-spacing:.06em; margin-top:4px; }
+  #anGrid .cell { border:1px solid var(--line); padding:6px; display:flex; flex-direction:column; gap:4px; } #anGrid .cell.full { grid-column:1/-1; } #anGrid .cell > .anB { width:100%; display:flex; align-items:center; gap:8px; padding:6px; } #anGrid .cell > .anB .icoW { margin:0; } #anGrid .cell select { width:100%; min-width:0; font-size:11px; } #anGrid .cell p { margin:0; font-size:10px; line-height:1.35; color:var(--dim); }
+  .anIt { border:1px solid var(--line); border-radius:4px; padding:6px 8px; margin-bottom:5px; } .anIt.on { border-color:var(--acc); } .anIt .h { display:flex; gap:6px; align-items:center; cursor:pointer; } .anIt .h b { flex:1; } .anIt .h button { padding:2px 7px; font-size:11px; }
+  .anIt .f { display:grid; grid-template-columns:1fr 1fr; gap:4px 8px; margin-top:6px; font-size:11px; color:var(--dim); } .anIt .f label { display:flex; align-items:center; gap:5px; justify-content:space-between; } .anIt .f input[type=number] { width:64px; } .anIt .f select { max-width:104px; font-size:11px; } .anIt .f .w2 { grid-column:1/-1; }
+  #tK textarea { box-sizing:border-box; }
   #tlHead { position:absolute; top:0; bottom:0; width:2px; background:var(--yel); pointer-events:none; }
   #tlRange { position:absolute; top:0; bottom:0; background:#3ecf7a1f; border-left:2px solid var(--ok); border-right:2px solid var(--ok); pointer-events:none; display:none; }
   #tabs { display:flex; gap:2px; padding:6px 16px 0; border-bottom:1px solid var(--line); flex:0 0 auto; overflow-x:auto; }
@@ -126,6 +138,7 @@
   #tabs .tab b:hover { color:var(--tx); background:#2a2a30; }
   #tabs .add { padding:6px 12px; background:none; border:0; color:var(--acc); font-weight:800; }
   #rangeSeg { margin:6px 0 2px; }
+  button.pinc { padding:3px 7px; color:var(--dim); } button.pinc.on { color:var(--yel); }
   button.pin { padding:3px 7px; color:var(--dim); }
   button.pin.on { color:var(--yel); }
   .brandHead { color:var(--dim); margin:10px 0 4px; }
@@ -141,7 +154,7 @@
   .w.emo { padding:0 2px; } .w.emo img { height:16px; vertical-align:middle; } .emoAdd { margin-left:auto; flex:0 0 auto; display:flex; gap:4px; align-items:center; padding:2px 7px 2px 4px; font-size:10px; border-radius:99px; border-color:var(--acc); background:transparent; } .emoAdd img { width:16px; height:16px; } .emoAdd:hover { background:var(--acc); } .emoT { font-size:10px; color:var(--dim); text-transform:uppercase; letter-spacing:.06em; grid-column:1/-1; } #emoGrid button { position:relative; } #emoGrid .st { position:absolute; right:-2px; top:-5px; font-size:12px; line-height:1; color:var(--dim); opacity:0; padding:1px; } #emoGrid button:hover .st, #emoGrid .st.on { opacity:1; } #emoGrid .st.on { color:var(--yel); }
   .cuIt { border:1px solid var(--line); border-left:3px solid var(--ok); border-radius:4px; padding:6px 8px; margin-bottom:5px; } .cuIt.warn { border-left-color:var(--yel); } .cuIt.miss { border-left-color:var(--err); }
   .cuIt b { font-weight:600; display:block; } .cuIt .said { color:var(--dim); font-size:11px; margin:2px 0; } .cuIt select { width:100%; font-size:11px; } textarea { font:inherit; color:var(--tx); background:#1b1b1b; border:1px solid var(--line); border-radius:4px; padding:6px; }
-  #emoBox { max-height:min(300px, 40vh); overflow:auto; flex:0 0 auto; } #emoGrid { max-height:120px; } #right { overflow-x:hidden; } #secClips .row { flex-wrap:wrap; } #secClips select, #secClips input[type=text] { min-width:0; max-width:100%; }
+  #emoBox { border-color:#19b567; background:#101a15; padding:10px; margin:0 0 12px; } #emoGrid { max-height:210px; } #right { overflow-x:hidden; } #secClips .row { flex-wrap:wrap; } #secClips select, #secClips input[type=text] { min-width:0; max-width:100%; }
 </style>
 </head>
 <body>
@@ -151,6 +164,7 @@
   <div class="seg" id="langSeg"><button data-l="es">ES</button><button data-l="en">EN</button></div>
 </header>
 <div id="updBar"><span id="updTxt"></span><button id="updBtn">Descargar</button></div>
+<nav id="secSeg"><button data-s="S" class="on"><svg viewBox="0 0 24 24"><path d="M3 5h18v14H3zM7 12h4M13 12h4M7 16h8"/></svg><span>Subtítulos</span></button><button data-s="C"><svg viewBox="0 0 24 24"><path d="M3 4h18v16H3zM10 9l5 3-5 3z"/></svg><span>Clips</span></button><button data-s="K"><svg viewBox="0 0 24 24"><path d="M6 4a3 3 0 1 0 0 6 3 3 0 0 0 0-6M6 14a3 3 0 1 0 0 6 3 3 0 0 0 0-6M8 9l12 10M8 15 20 5"/></svg><span>Corte</span></button><button data-s="A"><svg viewBox="0 0 24 24"><path d="M12 3l2.5 6.5L21 12l-6.5 2.5L12 21l-2.5-6.5L3 12l6.500-2.500z"/></svg><span>Animaciones</span></button></nav>
 <div id="tabs"></div>
 <main>
   <section id="left">
@@ -165,10 +179,12 @@
       <button id="btnPlay" title="Reproducir / pausa (barra espaciadora)">▶</button>
       <input type="range" id="scrub" min="0" max="1000" step="1" value="0">
       <span id="tcNow">00:00.00 / 00:00.00</span>
+      <div class="seg" id="zoomSeg" title="Zoom del video: Ctrl + rueda sobre el video. Con zoom, arrastra con el botón central (o Alt + arrastrar) para moverte."><button id="zOut">−</button><button id="zFit" title="Volver al tamaño normal">100%</button><button id="zIn">+</button></div>
       <div class="seg" id="pvFmt" title="Formato cuando solo hay audio"><button data-f="v">9:16</button><button data-f="h">16:9</button></div>
     </div>
     <div id="tlWrap">
       <div id="tlBar">
+        <span class="hint" id="tlSel" style="color:#19b567"></span><button id="btnUndo" title="Deshacer (Ctrl+Z)">↶</button><button id="btnRedo" title="Rehacer (Ctrl+Mayús+Z o Ctrl+Y)">↷</button>
         <button id="btnCut" title="Divide el subtítulo en el cabezal (tecla C)">✂ Cortar</button>
         <button id="btnJoin" title="Une el subtítulo elegido con el siguiente">Unir con el siguiente</button>
         <button id="btnIn" title="Marca el inicio de la parte a exportar en el cabezal (tecla I)">[ Entrada</button>
@@ -177,23 +193,25 @@
         <span class="hint" style="flex:1;margin:0">Arrastra = mover · bordes = duración · doble clic = editar · Ctrl+rueda = zoom</span>
         <button id="tlOut" title="Alejar">−</button><button id="tlFit" title="Ver todo">Ver todo</button><button id="tlIn" title="Acercar">+</button>
       </div>
-      <div id="tl"><div id="tlInner"><div id="tlRange"></div><div id="tlRuler"></div><div id="tlTrack"></div><div id="tlHead"></div></div></div>
+      <div id="tl"><div id="tlBox"></div><div id="tlInner"><div id="tlRange"></div><div id="tlRuler"></div><div id="tlTrack"></div><div id="tlAnim"></div><div id="tlHead"></div></div></div>
+      <div id="tlGrip" title="Arrastra para hacer más alta o más baja la línea de tiempo"></div>
     </div>
     <div id="listWrap">
       <div id="listHead">
         <span class="wide" id="listTitle">Subtítulos</span>
+        <button id="btnEmo" class="primary" title="Poner un emoji en la línea elegida">😊 Emoji</button>
         <button id="btnAdd" title="Agrega un subtítulo en la posición actual">+ Añadir</button>
         <button id="btnSrt">Guardar .srt</button>
         <button id="btnTxtOut" title="Toda la transcripción como texto corrido (Bloc de notas)">Guardar .txt</button>
       </div>
-  <p class="hint" id="emoTip" style="display:none">¿Emojis? Pulsa <b>Emoji</b> al final de cualquier línea. Son opcionales.</p>
+  <p class="hint" id="emoTip" style="display:none">¿Emojis? Elige una línea y pulsa <b>Emoji</b>. Puede ir en la línea, arriba del texto o donde quieras. Son opcionales.</p>
   <div id="emoBox" style="display:none">
     <div class="row"><b id="emoFor" style="flex:1 1 auto;font-size:11px"></b><button id="emoClose">Cerrar</button></div>
     <div class="row"><input type="text" id="emoQ" style="flex:1 1 120px;min-width:0" placeholder="Buscar: fuego, risa, dinero…"><select id="emoMode" style="flex:1 1 100px;min-width:0"><option value="line">En la línea</option><option value="top">Arriba del bloque</option><option value="free">Posición libre</option></select><select id="emoPos" style="flex:1 1 100px;min-width:0"></select></div>
     <div id="emoGrid"></div>
     <div id="emoList"></div>
     <div class="row"><button id="emoDir">Mi carpeta…</button><button id="emoDirX" style="display:none">Quitar carpeta</button><button id="emoWeb">Abrir Emojipedia</button></div>
-    <p class="hint">Ctrl+V pega aquí una imagen copiada y la guarda en tu equipo. En tu carpeta, los archivos llamados como el código (1f525.png) reemplazan a los incluidos.</p>
+    <p class="hint">Clic = lo pone en el subtítulo · arrástralo a una palabra o sobre el video para dejarlo ahí. Sobre el video lo mueves con el ratón y cambias su tamaño con la rueda. Ctrl+V pega aquí una imagen copiada y la guarda en tu equipo. En tu carpeta, los archivos llamados como el código (1f525.png) reemplazan a los incluidos.</p>
     <div id="emoMsg" class="hint"></div>
   </div>
       <div id="list"></div>
@@ -203,7 +221,7 @@
 
   <aside id="right">
     <details open>
-      <summary>0 · Video y transcripción</summary>
+      <summary id="sumVid">0 · Video y transcripción</summary>
       <div class="row"><button id="btnOpen" class="primary">Abrir video o audio…</button><span class="path" id="mediaInfo">—</span></div>
       <div class="row"><label>Modelo</label>
         <select id="wModel">
@@ -221,6 +239,8 @@
       <div id="wStatus" class="msg">Transcribe el audio en esta PC (sin internet). La primera vez descarga el motor y el modelo; después ya no.</div>
     </details>
 
+    <p class="hint" id="secHint"></p>
+    <div id="tS">
     <details open>
       <summary>1 · Subtítulos</summary>
       <div class="row"><button id="btnTxt">Cargar .txt / .srt</button><span class="path" id="txtInfo">—</span></div>
@@ -241,13 +261,32 @@
     </details>
 
     <details open>
-      <summary>2 · Estilo de edición y marca</summary>
+      <summary>2 · Estilo, animación del texto y marca</summary>
       <div class="styles">
         <div class="styleCard" data-card="clasico"><div class="s1">viva <b>la vida loca</b></div><div class="t">Clásico</div></div>
         <div class="styleCard" data-card="tipo"><div class="s2">Si tiene<b>virus</b>o alguna</div><div class="t">Resalte al centro</div></div>
         <div class="styleCard" data-card="karaoke"><div class="s3">LA <span>VIDA</span> LOCA</div><div class="t">Karaoke</div></div>
         <div class="styleCard" data-card="recorte"><div class="s4"><b>doble</b><i>línea</i></div><div class="t">Recorte</div></div>
       </div>
+      <div class="row"><label>Animación de entrada</label>
+        <select id="estilo" style="display:none">
+          <option value="1">Pop (escala)</option>
+          <option value="2">Subir</option>
+          <option value="3">Fade</option>
+          <option value="4">Desenfoque</option>
+          <option value="5">Máquina de escribir</option>
+          <option value="6">Caer desde arriba</option>
+          <option value="7">Zoom (desde grande)</option>
+          <option value="8">Estirar (en vertical)</option>
+          <option value="9">Escritura (con cursor)</option>
+          <option value="10">Selector (cursor que arrastra)</option>
+          <option value="11">Caja (tapa cada palabra)</option>
+          <option value="12">Neón (se enciende)</option>
+          <option value="13">Parpadeo (tiras y destellos)</option>
+          <option value="14">Píxel (se arma en cuadros)</option>
+        </select></div>
+      <div class="entG" id="entG"></div>
+      <p class="hint" id="estHint" style="margin:0 0 6px"></p>
       <input type="hidden" id="fontReg"><input type="hidden" id="fontBold">
       <div class="row" style="margin-top:8px"><label>Fuente regular</label><select class="fontSel" data-for="fontReg" style="flex:1;min-width:0"></select><button class="pin" data-for="fontReg" title="Fijar esta fuente arriba de la lista">☆</button></div>
       <div class="row"><label>Fuente bold</label><select class="fontSel" data-for="fontBold" style="flex:1;min-width:0"></select><button class="pin" data-for="fontBold" title="Fijar esta fuente arriba de la lista">☆</button></div>
@@ -265,27 +304,11 @@
     </details>
 
     <details open>
-      <summary>3 · Texto y animación</summary>
+      <summary>3 · Texto y posición</summary>
       <div class="row"><label>Alineación</label>
         <div class="seg" id="alignSeg"><button data-al="1">Izquierda</button><button data-al="2">Centro</button><button data-al="3">Derecha</button></div></div>
-      <div class="row"><label>Animación de entrada</label>
-        <select id="estilo">
-          <option value="1">Pop (escala)</option>
-          <option value="2">Subir</option>
-          <option value="3">Fade</option>
-          <option value="4">Desenfoque</option>
-          <option value="5">Máquina de escribir</option>
-          <option value="6">Caer desde arriba</option>
-          <option value="7">Zoom (desde grande)</option>
-          <option value="8">Estirar (en vertical)</option>
-          <option value="9">Escritura (con cursor)</option>
-          <option value="10">Selector (cursor que arrastra)</option>
-          <option value="11">Caja (tapa cada palabra)</option>
-          <option value="12">Neón (se enciende)</option>
-          <option value="13">Parpadeo (tiras y destellos)</option>
-          <option value="14">Píxel (se arma en cuadros)</option>
-        </select></div>
-      <div class="row" id="rowJunta" style="display:none"><label>Recorte: juntar los renglones (%)</label><input type="number" id="junta" min="0" max="250" step="5" value="100"></div>
+      <div class="row" id="rowJunta" style="display:none" title="Distancia entre los renglones: más = más juntos"><label>Juntar renglones (%)</label><input type="range" id="juntaR" min="-100" max="300" step="5" value="100" style="flex:1;min-width:60px"><input type="number" id="junta" min="-100" max="300" step="5" value="100"></div>
+
       <p class="hint" id="hintE">Selector, Caja, Neón, Parpadeo y Píxel usan el "Color de la caja" de la sección 4.</p>
       <div class="row"><label>Retraso entre palabras (frames)</label><input type="number" id="retraso" min="0" step="1" value="2"></div>
       <div class="row"><label>Duración de la entrada (frames)</label><input type="number" id="vel" min="1" step="1" value="6"></div>
@@ -328,13 +351,90 @@
       <div class="row"><label>Redondeo del fondo (px)</label><input type="number" id="fRed" min="0" step="2" value="20"></div>
     </details>
 
-    <details open>
-      <summary>7 · Exportar</summary>
+    </div>
+    <div id="tC" style="display:none">
+    <details id="secClips" open>
+      <summary>Clips: mejores momentos de un video largo</summary>
+      <p class="hint">Usa la transcripción del video abierto (o transcribe primero). Cada clip se guarda como MP4 y se abre en su pestaña con los subtítulos ya puestos.</p>
+    <div class="row"><label>Tipo de contenido</label><select id="clType"><option value="libre">Libre</option><option value="historia">Historia (inicio, nudo y cierre)</option><option value="directo">Directo o podcast</option><option value="grano">Al grano (una idea)</option><option value="tutorial">Explicación o tutorial</option></select></div>
+    <div class="row" style="margin:0"><span class="said" id="clTypeHint"></span></div>
+    <div class="row"><label>Modo</label><select id="clMode"><option value="auto">Automático (sin IA)</option><option value="ai">Mejores momentos con IA</option><option value="ask">Lo que yo indique (IA)</option></select></div>
+    <div class="row" id="clAskRow"><input type="text" id="clAsk" style="flex:1 1 100%" placeholder="Ej.: donde habla de precios, la anécdota de su mamá, los consejos…"></div>
+    <div id="clAiBox"><div class="row"><label>IA</label><select id="clAi" style="flex:1 1 140px;min-width:0"></select><button id="clGet">Descargar IA (opcional)…</button></div><p class="hint" id="clAiHint" style="margin:0 0 4px"></p></div>
+    <div class="row"><label>Qué quieres sacar</label><select id="clOut"><option value="clips">Varios clips separados</option><option value="sum">Un solo video resumido</option><option value="both">Las dos cosas</option></select></div>
+    <div class="row said" id="clOutHint" style="margin:0"></div>
+    <div class="row clSep"><label>Cada clip dura mínimo (s)</label><input type="number" id="clMin" min="3" step="5" value="20"></div>
+    <div class="row clSep"><label>Cada clip dura máximo (s)</label><input type="number" id="clMax" min="5" step="5" value="60"></div>
+    <div class="row clSep"><label>Cuántos clips (máximo)</label><input type="number" id="clN" min="1" max="30" step="1" value="5"></div>
+    <div class="row clSum"><label>El resumen dura (s)</label><input type="number" id="clTot" min="5" step="5" value="30"></div>
+    <div class="row clSep"><label>Gancho al inicio</label><select id="clHook"><option value="no">No buscar</option><option value="auto">Solo si hace falta</option><option value="yes">Siempre que exista</option></select></div>
+    <div class="row clSep"><label>Contexto (presenta el tema)</label><select id="clCtx"><option value="no">No buscar</option><option value="auto">Solo si hace falta</option><option value="yes">Siempre que exista</option></select></div>
+    <div class="row clSep"><label>Cierre</label><select id="clClose"><option value="no">No buscar</option><option value="auto">Solo si hace falta</option></select></div>
+    <div class="row"><button class="primary" id="clGo">Buscar momentos</button><button id="clStop" style="display:none">Cancelar</button></div>
+    <div class="row"><div class="bar"><div id="clBar"></div></div></div>
+    <div id="clInfo" class="hint"></div>
+    <div id="clList"></div>
+    <div class="row"><label>Formato</label><select id="clFmt"><option value="same">Igual al original</option><option value="v">Vertical 9:16 (centrado)</option><option value="q">Cuadrado 1:1 (centrado)</option></select></div>
+    <div class="row"><label><input type="checkbox" id="clSil"> Quitar silencios de cada clip</label></div>
+    <div class="row clSep"><label title="Además de los clips separados, crea un video con todos uno tras otro"><input type="checkbox" id="clAll"> Además, un video con todos los clips seguidos</label></div>
+    <div class="row"><button class="primary" id="clBuild">Crear clips elegidos</button></div>
+    
+    <div id="clStatus" style="white-space:pre-wrap"></div>
+    </details>
+    </div>
+<div id="tK" style="display:none">
+  <details open>
+    <summary>1 · Crudos</summary>
+    <p class="hint" style="margin:0 0 6px">Elige las grabaciones. Con el guion, la app busca la mejor toma de cada frase y arma el video; sin guion, solo quita los silencios. Tus originales no se tocan.</p>
+    <div class="row"><button id="cuRead">Elegir crudos…</button><span class="path" id="cuClips">—</span></div>
+    <div class="row"><button class="primary" id="cuGo">Transcribir crudos</button><button id="cuStop" style="display:none">Cancelar</button></div>
+    <div class="row"><div class="bar"><div id="cuBar"></div></div></div>
+    <div id="cuInfo" class="hint"></div>
+  </details>
+  <details open>
+    <summary>2 · Guion</summary>
+    <textarea id="cuScript" rows="7" style="width:100%;resize:vertical" placeholder="Pega aquí el guion, tal cual. Las indicaciones entre [corchetes] o (paréntesis) y los rótulos como HOOK: se ignoran."></textarea>
+    <div class="row"><button id="cuLoad">Cargar .txt</button><button class="primary" id="cuMatch">Buscar tomas</button></div>
+  </details>
+  <details open>
+    <summary>3 · Tomas</summary>
+    <p class="hint" style="margin:0 0 6px">Por cada frase se elige la toma más fiel y más reciente. Puedes cambiarla o quitarla.</p>
+    <div id="cuList"></div>
+  </details>
+  <details open>
+    <summary>4 · Corte</summary>
+    <p class="hint" style="margin:0 0 6px">Limpio quita los silencios. Suelto deja aire alrededor de cada frase para ajustar a mano.</p>
+    <div class="row"><label>Tipo de corte</label><select id="cuMode"><option value="clean">Limpio (sin silencios)</option><option value="loose">Suelto (con aire para ajustar)</option></select></div>
+    <div class="row"><label>Silencio mínimo a quitar (ms)</label><input type="number" id="cuSil" min="120" step="50" value="350"></div>
+    <div class="row"><label>Aire antes / después de la voz (ms)</label><input type="number" id="cuIn" min="0" step="10" value="80"><input type="number" id="cuOut" min="0" step="10" value="120"></div>
+    <div class="row"><label>Aire del corte suelto (ms)</label><input type="number" id="cuHandle" min="0" step="50" value="500"></div>
+    <div class="row"><button class="primary" id="cuBuild">Armar corte</button><button id="cuSilence" title="Sin guion: deja todo lo hablado y quita los silencios">Solo quitar silencios</button></div>
+    <div class="row"><button class="adj" id="cuSubs" disabled title="Abre el video armado en su pestaña con los subtítulos puestos, sin volver a transcribir">Abrir el corte con subtítulos</button></div>
+    <div id="cuStatus"></div>
+  </details>
+</div>
+<div id="tA" style="display:none">
+  <details open>
+    <summary>Agregar animación</summary>
+    <p class="hint">Pon el cabezal donde quieres que entre y pulsa una. Se ve sobre el video, arrástrala para moverla. Se exporta con los subtítulos o sola, con fondo transparente. Para animar el texto usa Subtítulos → Animación de entrada.</p>
+    <div class="row"><label>Color</label><input type="color" id="anColor" value="#c8ff00"><input type="text" id="anHex" style="width:84px;text-transform:uppercase" spellcheck="false" title="Pega #HEX, RGB o CMYK"><button class="pinc" id="anPin" title="Fijar este color en tus muestras (sirve en Subtítulos y Animaciones)">☆</button></div>
+    <div class="row"><div id="anSw" style="display:flex;gap:4px;flex-wrap:wrap"></div></div>
+    <div class="row"><label title="Cuántos cuadros tarda en entrar. Menos = más rápido.">Velocidad (frames)</label><input type="number" id="anDur" min="3" step="1" value="15"></div>
+    <div class="row"><label title="Qué tan gruesas se dibujan las líneas y piezas. 1 = normal.">Grosor de las líneas</label><input type="range" id="anWR" min="0.2" max="4" step="0.1" value="1"><input type="number" id="anW" min="0.2" max="4" step="0.1" value="1"></div>
+    <div id="anGrid"></div>
+  </details>
+  <details open>
+    <summary>Animaciones de este video</summary>
+    <div id="anList"></div>
+  </details>
+</div>
+    <details open id="secExp">
+      <summary>Exportar</summary>
       <div id="fmts">
         <div class="fmtOpt" data-fmt="prores"><input type="radio" name="fmt"><div><b>ProRes 4444 .mov · transparente</b><span>Recomendado. Se importa con transparencia en EffectCraft, After Effects 2022, Premiere, DaVinci Resolve y Final Cut.</span></div></div>
         <div class="fmtOpt" data-fmt="webm"><input type="radio" name="fmt"><div><b>WebM VP9 · transparente</b><span>Archivo mucho más liviano. Para CapCut, navegadores y editores web.</span></div></div>
         <div class="fmtOpt" data-fmt="png"><input type="radio" name="fmt"><div><b>Secuencia PNG · transparente</b><span>Una imagen por cuadro en una carpeta. La opción más compatible (cualquier editor).</span></div></div>
-        <div class="fmtOpt" data-fmt="burn"><input type="radio" name="fmt"><div><b>Video con subtítulos quemados .mp4</b><span>El video original con los subtítulos encima, listo para subir.</span></div></div>
+        <div class="fmtOpt" data-fmt="burn"><input type="radio" name="fmt"><div><b>Video con todo encima .mp4</b><span>El video original con los subtítulos y animaciones encima, listo para subir.</span></div></div>
       </div>
       <div class="row"><label>Qué exportar</label>
         <div class="seg" id="rangeSeg"><button data-r="all">Todo el video</button><button data-r="io">Solo entre [ entrada y salida ]</button></div></div>
@@ -343,30 +443,6 @@
       <div class="row"><div class="bar"><div id="eBar"></div></div></div>
       <div id="status"></div>
     </details>
-    <details id="secClips">
-      <summary>8 · Clips: mejores momentos de un video largo</summary>
-      <p class="hint">Usa la transcripción del video abierto (o transcribe primero). Cada clip se guarda como MP4 y se abre en su pestaña con los subtítulos ya puestos.</p>
-    <div class="row"><label>Tipo de contenido</label><select id="clType"><option value="libre">Libre</option><option value="historia">Historia (inicio, nudo y cierre)</option><option value="directo">Directo o podcast</option><option value="grano">Al grano (una idea)</option><option value="tutorial">Explicación o tutorial</option></select></div>
-    <div class="row" style="margin:0"><span class="said" id="clTypeHint"></span></div>
-    <div class="row"><label>Modo</label><select id="clMode"><option value="auto">Automático (sin IA)</option><option value="ai">Mejores momentos con IA</option><option value="ask">Lo que yo indique (IA)</option></select></div>
-    <div class="row" id="clAskRow"><input type="text" id="clAsk" style="flex:1 1 100%" placeholder="Ej.: donde habla de precios, la anécdota de su mamá, los consejos…"></div>
-    <div id="clAiBox"><div class="row"><label>IA</label><select id="clAi" style="flex:1 1 140px;min-width:0"></select><button id="clGet">Descargar IA (opcional)…</button></div><p class="hint" id="clAiHint" style="margin:0 0 4px"></p></div>
-    <div class="row"><label>Duración de cada clip (s)</label><input type="number" id="clMin" min="3" step="5" value="20" title="Mínimo"><input type="number" id="clMax" min="5" step="5" value="60" title="Máximo"></div>
-    <div class="row"><label>Cuántos clips como máximo</label><input type="number" id="clN" min="1" max="30" step="1" value="5"></div>
-    <div class="row"><label>Gancho al inicio</label><select id="clHook"><option value="no">No buscar</option><option value="auto">Solo si hace falta</option><option value="yes">Siempre que exista</option></select></div>
-    <div class="row"><label>Contexto (presenta el tema)</label><select id="clCtx"><option value="no">No buscar</option><option value="auto">Solo si hace falta</option><option value="yes">Siempre que exista</option></select></div>
-    <div class="row"><label>Cierre</label><select id="clClose"><option value="no">No buscar</option><option value="auto">Solo si hace falta</option></select></div>
-    <div class="row"><button class="primary" id="clGo">Buscar momentos</button><button id="clStop" style="display:none">Cancelar</button></div>
-    <div class="row"><div class="bar"><div id="clBar"></div></div></div>
-    <div id="clInfo" class="hint"></div>
-    <div id="clList"></div>
-    <div class="row"><label>Formato</label><select id="clFmt"><option value="same">Igual al original</option><option value="v">Vertical 9:16 (centrado)</option><option value="q">Cuadrado 1:1 (centrado)</option></select></div>
-    <div class="row"><label><input type="checkbox" id="clSil"> Quitar silencios de cada clip</label></div>
-    <div class="row"><label title="Un video con todos los clips seguidos"><input type="checkbox" id="clAll"> Crear también una con todos seguidos</label></div>
-    <div class="row"><button class="primary" id="clBuild">Crear clips elegidos</button></div>
-    
-    <div id="clStatus" style="white-space:pre-wrap"></div>
-    </details>
     <div id="credit"><span class="wide">Captionation Studio</span> · by <b>Manuel Aldana</b> · <a href="#" id="siteLink" style="color:var(--acc)">manuelcasten.github.io</a></div>
   </aside>
 </main>
@@ -374,7 +450,9 @@
 <script src="cut.js"></script>
 <script src="clips.js"></script>
 <script src="picker.js"></script>
+<script src="ui.js"></script>
 <script src="render.js"></script>
+<script src="anims.js"></script>
 <script src="app.js"></script>
 <script src="i18n.js"></script>
 </body>

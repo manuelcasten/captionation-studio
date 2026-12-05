@@ -22,6 +22,7 @@
     karaoke: { dis: 1, kar: 1, esc: 100, cpl: 16, fontReg: 'SegoeUI-Bold', fontBold: 'SegoeUIBlack', caps: true, track2: -20 },
     recorte: { dis: 4, kar: 0, esc: 120, cpl: 18, fontReg: 'SegoeUI-Bold', fontBold: 'SegoeUI-BoldItalic', caps: false, estilo: 3, sombra: 0 }
   };
+  var anims = [], animSel = null, animT = null, drawAn = null, drawAnims = null; // animaciones del video
   let subs = [];               // { start: ms, end: ms, tokens: [{ w, b }], wordStarts?: [s] }
   let media = null;            // { path, hasVideo, W, H, fps, fpsStr, dur }
   let pvFmt = 'v', selIndex = -1, vT = 0;
@@ -72,9 +73,9 @@
     if (s.dis) dis = +s.dis;
     if (s.align) setAlign(+s.align);
     if (s.card) setCard(s.card, false);
-    $('rowJunta').style.display = dis === 4 ? '' : 'none';
+    syncJunta();
     $('fOpR').value = $('fOp').value; $('glowIR').value = $('glowI').value;
-    syncFontSel(); loadFaces();
+    syncFontSel(); loadFaces(); estHint();
   }
   function save() {
     try {
@@ -95,13 +96,17 @@
     } catch (e) { setCard('clasico', true); }
   }
 
+  function syncJunta() { $('rowJunta').style.display = dis >= 2 ? '' : 'none'; if ($('juntaR').value !== $('junta').value) $('juntaR').value = $('junta').value; }
+  $('juntaR').oninput = () => { $('junta').value = $('juntaR').value; $('junta').dispatchEvent(new Event('input', { bubbles: true })); };
+  $('juntaR').onchange = () => $('junta').dispatchEvent(new Event('change', { bubbles: true }));
+  $('junta').addEventListener('change', syncJunta);
   // ---------- estilos de edición ----------
   function setCard(name, setDefaults) {
     card = name;
     document.querySelectorAll('.styleCard').forEach((c) => c.classList.toggle('on', c.dataset.card === name));
     if (!setDefaults) return;
-    const d = CARDS[name];
-    dis = d.dis; $('rowJunta').style.display = dis === 4 ? '' : 'none';
+    const d = CARDS[name]; setTimeout(estHint, 0);
+    dis = d.dis; syncJunta();
     Object.keys(d).forEach((k) => { if ($(k) && k !== 'caps') $(k).value = d[k]; });
     $('caps').checked = d.caps;
     syncFontSel(); loadFaces(); renderList();
@@ -112,6 +117,11 @@
     document.querySelectorAll('#alignSeg button').forEach((b) => b.classList.toggle('on', +b.dataset.al === v));
   }
   document.querySelectorAll('#alignSeg button').forEach((b) => { b.onclick = () => { setAlign(+b.dataset.al); save(); queuePv(); }; });
+
+  const EST_H = { 1: 'Cada palabra crece con un pequeño rebote.', 2: 'Cada palabra sube a su lugar.', 3: 'Cada palabra aparece suave.', 4: 'Cada palabra pasa de borrosa a nítida.', 5: 'Las palabras aparecen de golpe, una a una.', 6: 'Cada palabra cae desde arriba.', 7: 'Cada palabra llega desde muy grande.', 8: 'Cada palabra entra alargada en vertical.', 9: 'Se descubre renglón por renglón con un cursor de escribir.', 10: 'Un cursor arrastra un recuadro de selección y descubre el texto.', 11: 'Una caja tapa cada palabra y la descubre a destellos.', 12: 'El texto se enciende con halo y se enfría hasta su color.', 13: 'Tiras finas barren y las palabras entran a destellos.', 14: 'Las letras se arman en cuadros de color.' };
+  CapUI.entrances($('estilo'), $('entG')); CapUI.slots($('emoPos'));
+  const estHint = () => { $('estHint').textContent = EST_H[$('estilo').value] || ''; };
+  $('estilo').addEventListener('change', estHint);
 
   // ---------- fuentes del sistema (lee el nombre PostScript de cada .ttf/.otf) ----------
   function readFontNames(file) {
@@ -311,6 +321,7 @@
 
   // ---------- muestras de color (se guardan solas al usar un color) ----------
   function renderSwatches() {
+    if (drawAn) drawAn();
     const box = $('swatches'); box.innerHTML = '';
     palette.forEach((hex) => {
       const d = document.createElement('div'); d.className = 'sw'; d.style.background = hex; d.title = hex.toUpperCase();
@@ -546,6 +557,7 @@
   // favoritos: se fijan con la estrella y salen siempre primero
   const emoKey = (it) => it.code || it.own;
   const favs = () => { try { return JSON.parse(localStorage.getItem('sb_emoFav') || '[]'); } catch (e) { return []; } };
+  let dragEmo = null;
   function drawEmoji() {
     const g = $('emoGrid'), q = $('emoQ').value, all = emoItems(q), F = favs(); g.textContent = '';
     const one = (it) => {
@@ -555,6 +567,7 @@
       st.onclick = (e) => { e.stopPropagation(); const k = emoKey(it); localStorage.setItem('sb_emoFav', JSON.stringify(on ? F.filter((x) => x !== k) : [k].concat(F).slice(0, 60))); drawEmoji(); };
       b.appendChild(st);
       b.onclick = () => addEmoji(it);
+      b.draggable = true; b.ondragstart = (e) => { dragEmo = it; e.dataTransfer.setData('text/plain', it.g || it.name); e.dataTransfer.effectAllowed = 'copy'; }; b.ondragend = () => { dragEmo = null; document.querySelectorAll('.drop').forEach((x) => x.classList.remove('drop')); };
       g.appendChild(b);
     };
     const head = (t) => { const d = document.createElement('div'); d.className = 'emoT'; d.textContent = t; g.appendChild(d); };
@@ -563,19 +576,77 @@
     all.filter((it) => !F.includes(emoKey(it))).slice(0, 180).forEach(one);
     $('emoDirX').style.display = localStorage.getItem('sb_emoDir') ? '' : 'none';
   }
-  async function addEmoji(it) {
-    if (!emoSub || emoBusy) return;
-    const s = emoSub, mode = $('emoMode').value, why = emoFull(s, mode);
+  let editing = null; // edición de texto abierta: { s, inp, commit }
+  const keepFocus = (e) => { if (editing && e.target.closest('#emoGrid button, .emoAdd, #btnEmo')) e.preventDefault(); };
+  document.addEventListener('mousedown', keepFocus, true);
+  const caretWord = (inp) => inp.value.slice(0, inp.selectionStart).trim().split(/\s+/).filter(Boolean).length;
+  // palabra escrita número n -> lugar real (los emojis también ocupan lugar)
+  const tokPos = (s, n) => { let c = 0, i = 0; while (i < s.tokens.length && c < n) { if (!s.tokens[i].emo) c++; i++; } return i; };
+  const emoList = () => emoItems('');
+  async function addEmoji(it, o) {
+    o = o || {};
+    if (editing && !o.s) { const ed = editing; emoSub = ed.s; const n = caretWord(ed.inp); ed.commit(true); $('emoPos').value = tokPos(ed.s, n); o.k = tokPos(ed.s, n); }
+    if (o.s) emoSub = o.s;
+    if (emoBusy) return;
+    if (!emoSub) { emoSub = R.activeAt(subs, curTime()) || subs[selIndex]; }
+    if (!emoSub) { $('emoMsg').textContent = 'Elige primero una línea de subtítulo.'; return; }
+    const s = emoSub; let mode = o.mode || $('emoMode').value, why = emoFull(s, mode), note = '';
+    if (why && mode === 'line') { mode = 'top'; note = why + ' Lo puse arriba.'; why = emoFull(s, mode); }
     if (why) { $('emoMsg').textContent = why; return; }
     emoBusy = true;
     try {
       const e = { f: await emoFile(it), g: it.own && !it.code ? '' : it.g, s: mode === 'line' ? 100 : 160 };
-      const k = Math.min(+$('emoPos').value, s.tokens.length);
+      const k = Math.min(o.k !== undefined ? o.k : +$('emoPos').value, s.tokens.length);
       emoPut(s, e, mode, k);
+      if (mode === 'free' && o.x !== undefined) { e.x = o.x; e.y = o.y; }
+      await R.emoImg(e.f).decode().catch(() => {});
       if (subs.indexOf(s) >= 0) { selIndex = subs.indexOf(s); if (!R.activeAt(subs, curTime()) || R.activeAt(subs, curTime()) !== s) seekTo(s); }
-      render(); if (emoSub === s) openEmoji(s, mode === 'line' ? k + 1 : undefined); $('emoMsg').textContent = '';
+      render(); if (emoSub === s) openEmoji(s, mode === 'line' ? k + 1 : undefined); $('emoMsg').textContent = note; $('emoMsg').style.color = note ? 'var(--yel)' : '';
     } catch (er) { $('emoMsg').textContent = er.message || String(er); } finally { emoBusy = false; }
   }
+  async function typedEmoji(s) {
+    const seg = new Intl.Segmenter('es', { granularity: 'grapheme' }), by = {}; let n = 0;
+    const isE = (g) => /\p{Extended_Pictographic}/u.test(g);
+    if (!s.tokens.some((t) => !t.emo && isE(t.w))) return;
+    emoItems('').forEach((i) => { if (i.code) by[i.code] = i; });
+    const out = [];
+    for (const t of s.tokens) {
+      if (t.emo || !isE(t.w)) { out.push(t); continue; }
+      let acc = '';
+      for (const p of [...seg.segment(t.w)].map((x) => x.segment)) {
+        const it = isE(p) && by[[...p].map((c) => c.codePointAt(0).toString(16)).filter((x) => x !== 'fe0f').join('-')];
+        if (!it || n >= 4) { acc += p; continue; }
+        if (acc) { out.push({ w: acc, b: t.b }); acc = ''; }
+        try { out.push({ w: it.g, b: false, emo: { f: await emoFile(it), g: it.g, s: 100, mode: 'line' } }); n++; } catch (e) { acc += p; }
+      }
+      if (acc) out.push({ w: acc, b: t.b });
+    }
+    s.tokens = out; delete s.wordStarts; changed();
+  }
+  // soltar un emoji sobre el video y moverlo ahí mismo
+  const frameXY = (e) => { const r = cv.getBoundingClientRect(); return { x: Math.round((e.clientX - r.left) / r.width * 1000) / 10, y: Math.round((e.clientY - r.top) / r.height * 1000) / 10 }; };
+  $('stage').addEventListener('dragover', (e) => { if (dragEmo) { e.preventDefault(); e.stopImmediatePropagation(); $('frame').classList.add('drop'); } }, true);
+  $('stage').addEventListener('dragenter', (e) => { if (dragEmo) e.stopImmediatePropagation(); }, true);
+  $('stage').addEventListener('drop', (e) => {
+    $('frame').classList.remove('drop'); if (!dragEmo) return; e.preventDefault(); e.stopImmediatePropagation();
+    const it = dragEmo, s = R.activeAt(subs, curTime()) || emoSub || subs[selIndex]; dragEmo = null; if (s) addEmoji(it, Object.assign({ s, mode: 'free' }, frameXY(e)));
+  }, true);
+  function emoHit(e) {
+    const s = R.activeAt(subs, curTime()); if (!s || !s.emos || !s.emos.length) return null;
+    const p = frameXY(e), { W, H } = outSize(); let best = null;
+    s.emos.forEach((m) => { const c = R.emoBox && R.emoBox(m); if (!c) return; const X = p.x / 100 * W, Y = p.y / 100 * H; if (Math.abs(X - c[0]) < Math.max(c[2], W * 0.03) && Math.abs(Y - c[1]) < Math.max(c[3], W * 0.03)) best = { s, m, c, p, W, H }; });
+    return best;
+  }
+  $('frame').addEventListener('pointerdown', (e) => {
+    const h = emoHit(e); if (!h) return; e.preventDefault(); e.stopImmediatePropagation();
+    const m0 = { x: h.m.x, y: h.m.y }, abs = { x: h.c[0] / h.W * 100, y: h.c[1] / h.H * 100 };
+    if (h.m.mode !== 'free') { m0.x = abs.x; m0.y = abs.y; }
+    const mv = (v) => { const q = frameXY(v); h.m.mode = 'free'; h.m.x = Math.round((m0.x + q.x - h.p.x) * 10) / 10; h.m.y = Math.round((m0.y + q.y - h.p.y) * 10) / 10; queuePv(); };
+    const up = () => { removeEventListener('pointermove', mv); removeEventListener('pointerup', up); changed(); if (emoSub === h.s) openEmoji(h.s); };
+    addEventListener('pointermove', mv); addEventListener('pointerup', up);
+  }, true);
+  $('frame').addEventListener('wheel', (e) => { const h = emoHit(e); if (!h) return; e.preventDefault(); h.m.s = Math.max(30, Math.min(600, Math.round(h.m.s * (e.deltaY < 0 ? 1.08 : 0.93)))); changed(); }, { passive: false });
+  $('frame').addEventListener('mousemove', (e) => { $('frame').style.cursor = emoHit(e) ? 'move' : ''; });
   function emoFull(s, mode) {
     if (mode !== 'line') return (s.emos || []).length >= 4 ? 'Máximo 4 emojis fuera de la línea por subtítulo.' : '';
     if (!emoOk()) return 'El estilo Recorte no lleva emojis en la línea. Ponlo arriba o libre.';
@@ -617,6 +688,7 @@
       box.appendChild(d);
     });
   }
+  $('right').insertBefore($('emoBox'), $('right').firstChild); // a la derecha: la lista queda a la vista para soltar emojis en las palabras
   function openEmoji(s, pos) {
     const first = $('emoBox').style.display === 'none';
     emoSub = s; $('emoBox').style.display = '';
@@ -627,8 +699,14 @@
     $('emoPos').style.display = $('emoMode').value === 'line' ? '' : 'none';
     drawEmoList(s); if (subs.indexOf(s) >= 0) { selIndex = subs.indexOf(s); if (!R.activeAt(subs, curTime()) || R.activeAt(subs, curTime()) !== s) seekTo(s); } queuePv();
     $('emoFor').textContent = s.tokens.filter((t) => !t.emo).map((t) => t.w).join(' ');
-    if (first) { ownCache = null; drawEmoji(); $('emoQ').focus(); }
+    if (first) $('right').scrollTop = 0;
+    if (first) { ownCache = null; drawEmoji(); if (!editing) $('emoQ').focus(); }
   }
+  $('btnEmo').onclick = () => {
+    if (!subs.length) { status('Primero transcribe o añade un subtítulo; luego ponle emojis.', 'err'); $('txtInfo').textContent = 'Primero transcribe o añade un subtítulo.'; return; }
+    const c = R.activeAt(subs, curTime()) || subs[selIndex] || subs.find((z) => z.end / 1000 > curTime()) || subs[0];
+    openEmoji(c);
+  };
   $('emoClose').onclick = () => { $('emoBox').style.display = 'none'; emoSub = null; };
   $('emoQ').oninput = drawEmoji;
   $('emoMode').onchange = () => { if (emoSub) openEmoji(emoSub); };
@@ -668,15 +746,41 @@
     return null;
   }
   var projTimer = 0;
+  // el bloque de transcripción se pliega solo cuando ya hay subtítulos, y no estorba en Animaciones
+  let hadSubs = false;
+  const vidBox = $('sumVid').parentElement;
+  function foldVid() { const h = subs.length > 0; if (h !== hadSubs) { hadSubs = h; vidBox.open = !h; } }
   function changed() { renderList(); queuePv(); queueProject(); }
-  function queueProject() { clearTimeout(projTimer); projTimer = setTimeout(saveProject, 400); }
+  const clean = (k, v) => (k[0] === '_' ? undefined : v);
+  let hist = [], hPos = -1, hLock = false;
+  const snap = () => JSON.stringify({ subs, anims, style: collectStyle(), inT, outT, rangeMode }, clean);
+  function histPush() { if (hLock || exporting) return; const z = snap(); if (hist[hPos] === z) return; hist = hist.slice(0, hPos + 1); hist.push(z); if (hist.length > 80) hist.shift(); hPos = hist.length - 1; histBtns(); }
+  function histReset() { hist = [snap()]; hPos = 0; histBtns(); }
+  function histBtns() { $('btnUndo').disabled = hPos <= 0; $('btnRedo').disabled = hPos >= hist.length - 1; }
+  function histGo(d) {
+    if (exporting) return; clearTimeout(projTimer); if (d < 0) histPush();
+    if (hPos + d < 0 || hPos + d >= hist.length) return;
+    hPos += d; const z = JSON.parse(hist[hPos]); hLock = true;
+    subs = z.subs; anims = z.anims; animSel = null; inT = z.inT; outT = z.outT; rangeMode = z.rangeMode; applyStyle(z.style);
+    if (selIndex >= subs.length) selIndex = subs.length - 1;
+    if (emoSub) { emoSub = null; $('emoBox').style.display = 'none'; }
+    syncRange(); renderList(); if (drawAnims) drawAnims(); queuePv(); saveProject(); clearTimeout(projTimer); histBtns();
+    setTimeout(() => { hLock = false; clearTimeout(projTimer); }, 0);
+  }
+  $('btnUndo').onclick = () => histGo(-1); $('btnRedo').onclick = () => histGo(1);
+  document.addEventListener('keydown', (e) => {
+    if (!(e.ctrlKey || e.metaKey) || !/^(KeyZ|KeyY)$/.test(e.code)) return;
+    const a = document.activeElement; if (a && (a.tagName === 'TEXTAREA' || (a.tagName === 'INPUT' && a.type === 'text'))) return; // al escribir, deshace el texto
+    e.preventDefault(); histGo(e.code === 'KeyY' || e.shiftKey ? 1 : -1);
+  });
+  function queueProject() { clearTimeout(projTimer); projTimer = setTimeout(() => { histPush(); saveProject(); }, 400); }
   // cada video guarda su propio trabajo: subtítulos, estilo, marca, muestras, entrada/salida y dónde quedó el cabezal
   function saveProject() {
     if (!media) return;
     try {
       localStorage.setItem('cs_proj:' + media.path.toLowerCase(), JSON.stringify({
-        subs, style: collectStyle(), brand: $('preset').value, palette, inT, outT, rangeMode, pos: vid.currentTime || 0, t: Date.now()
-      }));
+        subs, anims, style: collectStyle(), brand: $('preset').value, palette, inT, outT, rangeMode, pos: vid.currentTime || 0, t: Date.now()
+      }, clean));
     } catch (e) {}
   }
 
@@ -713,10 +817,10 @@
     if (!subs.length) {
       const d = document.createElement('div'); d.className = 'empty';
       d.textContent = media ? 'Pulsa "Transcribir" o carga un .txt / .srt.' : 'Abre un video o audio para empezar.';
-      list.appendChild(d); renderTimeline(); queuePv(); return;
+      list.appendChild(d); renderTimeline(); queuePv(); foldVid(); return;
     }
     subs.forEach((s, idx) => {
-      const row = document.createElement('div'); row.className = 'sub' + (idx === selIndex ? ' on' : '');
+      const row = document.createElement('div'); row.className = 'sub' + (isSel(s) ? ' on' : '');
       row.dataset.i = idx;
       const n = document.createElement('span'); n.className = 'n'; n.textContent = idx + 1;
       const tIn = (key) => {
@@ -743,7 +847,7 @@
         w.onclick = (e) => {
           e.stopPropagation();
           if (e.detail > 1 || row._dbl) return;
-          clearTimeout(w._t);
+          clearTimeout(w._t); if (emoSub && emoSub !== s) openEmoji(s);
           w._t = setTimeout(() => { if (row._dbl) return; t.b = !t.b; w.classList.toggle('b', t.b); selIndex = idx; seekTo(s); changed(); }, 230);
         };
         ws.appendChild(w);
@@ -754,28 +858,37 @@
       ed.onclick = (e) => {
         e.stopPropagation();
         const inp = document.createElement('input'); inp.className = 'edit'; inp.value = markText({ tokens: s.tokens.filter((t) => !t.emo) });
-        ws.replaceWith(inp); inp.focus();
+        ws.replaceWith(inp); inp.focus(); if (emoSub && emoSub !== s) openEmoji(s);
         let done = false;
         const commit = (ok) => {
-          if (done) return; done = true;
+          if (done) return; done = true; editing = null;
           const tk = tokenize(inp.value.trim());
           if (ok && tk.length) {
             const same = tk.length === s.tokens.filter((t) => !t.emo).length;
             const keep = s.tokens.map((t, i) => [t, i]).filter((x) => x[0].emo);
             s.tokens = tk; keep.forEach((x) => s.tokens.splice(Math.min(x[1], s.tokens.length), 0, x[0]));
             if (!same) delete s.wordStarts;
+            typedEmoji(s);
           }
           changed();
         };
         inp.onkeydown = (ev) => { if (ev.key === 'Enter') commit(true); else if (ev.key === 'Escape') commit(false); };
-        inp.onblur = () => commit(true);
+        editing = { s, inp, commit };
+        inp.onblur = () => { setTimeout(() => commit(true), 160); }; // espera a que termine el clic: si no, el botón pulsado desaparecía
         inp.onclick = (ev) => ev.stopPropagation();
       };
       const add = document.createElement('button'); add.className = 'ic'; add.textContent = '+'; add.title = 'Agregar un subtítulo después de este';
       add.onclick = (e) => { e.stopPropagation(); insertAfter(idx); };
       const del = document.createElement('button'); del.className = 'ic'; del.textContent = '×'; del.title = 'Borrar este subtítulo';
       del.onclick = (e) => { e.stopPropagation(); subs.splice(idx, 1); if (selIndex >= subs.length) selIndex = subs.length - 1; changed(); };
-      row.onclick = () => { selIndex = idx; markRow(); seekTo(s); };
+      row.onclick = (e) => { pickSub(idx, e); if (e.ctrlKey || e.metaKey || e.shiftKey) return; seekTo(s); if (emoSub && emoSub !== s) openEmoji(s); };
+      row.addEventListener('dragover', (e) => { if (!dragEmo) return; e.preventDefault(); e.stopPropagation(); document.querySelectorAll('.drop').forEach((x) => x.classList.remove('drop')); row.classList.add('drop'); const w = e.target.closest('.w'); if (w) w.classList.add('drop'); });
+      row.addEventListener('drop', (e) => {
+        if (!dragEmo) return; e.preventDefault(); e.stopPropagation();
+        const w = e.target.closest('.w'), all = [...ws.querySelectorAll('.w')]; let k = s.tokens.length;
+        if (w && all.indexOf(w) >= 0 && all.indexOf(w) < s.tokens.length) { const r = w.getBoundingClientRect(); k = all.indexOf(w) + (e.clientX > r.left + r.width / 2 ? 1 : 0); }
+        const it = dragEmo; dragEmo = null; addEmoji(it, { s, mode: 'line', k });
+      });
       // doble clic en la fila (o en su bloque de la línea de tiempo) = editar el texto
       row._edit = () => { row._dbl = true; ws.querySelectorAll('.w').forEach((x) => clearTimeout(x._t)); if (ws.isConnected) ed.onclick({ stopPropagation() {} }); };
       row.ondblclick = (e) => { if (e.target.tagName === 'INPUT' || e.target.tagName === 'BUTTON') return; e.preventDefault(); row._edit(); };
@@ -784,10 +897,22 @@
     });
     renderTimeline();
     queuePv();
+    foldVid();
   }
+  // varios a la vez: Ctrl+clic suma o quita, Mayús+clic elige un tramo, arrastrar en vacío de la línea de tiempo = recuadro
+  let selSet = new Set();
+  const isSel = (s) => selSet.has(s) || subs[selIndex] === s;
+  function pickSub(idx, e) {
+    const s = subs[idx]; if (!s) return;
+    if (e && (e.ctrlKey || e.metaKey)) { if (subs[selIndex] && !selSet.size) selSet.add(subs[selIndex]); if (selSet.has(s)) selSet.delete(s); else selSet.add(s); }
+    else if (e && e.shiftKey && subs[selIndex]) { const a = Math.min(selIndex, idx), b = Math.max(selIndex, idx); selSet = new Set(subs.slice(a, b + 1)); }
+    else selSet.clear();
+    selIndex = idx; markRow(); selNote();
+  }
+  function selNote() { const n = selSet.size; $('tlSel').textContent = n > 1 ? n + ' subtítulos elegidos · arrástralos juntos · Supr borra · Esc suelta' : ''; }
   function markRow() {
-    document.querySelectorAll('#list .sub').forEach((r) => r.classList.toggle('on', +r.dataset.i === selIndex));
-    document.querySelectorAll('#tlTrack .blk').forEach((b) => b.classList.toggle('on', +b.dataset.i === selIndex));
+    document.querySelectorAll('#list .sub').forEach((r) => r.classList.toggle('on', isSel(subs[+r.dataset.i])));
+    document.querySelectorAll('#tlTrack .blk').forEach((b) => b.classList.toggle('on', isSel(subs[+b.dataset.i])));
   }
 
   // ---------- línea de tiempo: mover, recortar, cortar y unir ----------
@@ -807,7 +932,7 @@
     }
     const tr = $('tlTrack'); tr.innerHTML = '';
     subs.forEach((s, i) => {
-      const b = document.createElement('div'); b.className = 'blk' + (i === selIndex ? ' on' : ''); b.dataset.i = i;
+      const b = document.createElement('div'); b.className = 'blk' + (isSel(s) ? ' on' : ''); b.dataset.i = i;
       placeBlk(b, s);
       b.innerHTML = '<div class="h l"></div>' + s.tokens.map((t) => t.b ? '<b>' + esc(t.w) + '</b>' : esc(t.w)).join(' ') + '<div class="h r"></div>';
       b.title = fmtT(s.start) + ' → ' + fmtT(s.end);
@@ -818,6 +943,8 @@
       });
       tr.appendChild(b);
     });
+    if (drawAnims) drawAnims(true);
+    tlHeight();
     moveHead();
     syncRange();
   }
@@ -831,6 +958,9 @@
   function blkDrag(e, b, s) {
     if (e.button !== 0) return;
     e.preventDefault(); e.stopPropagation();
+    if (e.ctrlKey || e.metaKey || e.shiftKey) { pickSub(subs.indexOf(s), e); return; }
+    if (selSet.size > 1 && selSet.has(s) && !e.target.classList.contains('h')) { groupDrag(e, b); return; }
+    selSet.clear(); selNote();
     const i = subs.indexOf(s), prev = subs[i - 1], next = subs[i + 1];
     const mode = e.target.classList.contains('l') ? 'l' : e.target.classList.contains('r') ? 'r' : 'm';
     const x0 = e.clientX, s0 = s.start, e0 = s.end, MIN = 200;
@@ -859,6 +989,48 @@
       changed();
     };
   }
+  function groupDrag(e, b) {
+    const G = subs.filter((q) => selSet.has(q)), st0 = G.map((q) => [q.start, q.end]), x0 = e.clientX; let lo = -Infinity, hi = Infinity, moved = false;
+    G.forEach((q) => { const i = subs.indexOf(q); let p = i - 1; while (p >= 0 && selSet.has(subs[p])) p--; let n = i + 1; while (n < subs.length && selSet.has(subs[n])) n++;
+      lo = Math.max(lo, (p >= 0 ? subs[p].end : 0) - q.start); hi = Math.min(hi, (n < subs.length ? subs[n].start : duration() * 1000) - q.end); });
+    b.setPointerCapture(e.pointerId);
+    b.onpointermove = (ev) => { if (!moved && Math.abs(ev.clientX - x0) < 3) return; moved = true; const d = Math.round(Math.max(lo, Math.min(hi, (ev.clientX - x0) / pps * 1000)));
+      G.forEach((q, k) => { q.start = st0[k][0] + d; q.end = st0[k][1] + d; }); document.querySelectorAll('#tlTrack .blk').forEach((x) => placeBlk(x, subs[+x.dataset.i])); queuePv(); };
+    b.onpointerup = () => { b.onpointermove = b.onpointerup = null; if (moved) changed(); };
+  }
+  // recuadro: elige los bloques que toca (subtítulos y animaciones)
+  $('tlInner').addEventListener('pointerdown', (e) => {
+    if (!(e.target.id === 'tlTrack' || e.target.id === 'tlAnim' || e.target.id === 'tlInner') || e.button !== 0) return;
+    const r = $('tlInner').getBoundingClientRect(), x0 = e.clientX - r.left, y0 = e.clientY - r.top, box = $('tlBox'); let moved = false;
+    const mv = (v) => { const x = v.clientX - r.left, y = v.clientY - r.top; if (!moved && Math.abs(x - x0) < 5) return; moved = true;
+      Object.assign(box.style, { display: 'block', left: Math.min(x, x0) + 'px', top: Math.min(y, y0) + 'px', width: Math.abs(x - x0) + 'px', height: Math.abs(y - y0) + 'px' }); };
+    const up = (v) => { removeEventListener('pointermove', mv); removeEventListener('pointerup', up); if (!moved) return;
+      const bb = box.getBoundingClientRect(); box.style.display = 'none'; const hit = (el) => { const q = el.getBoundingClientRect(); return q.right > bb.left && q.left < bb.right && q.bottom > bb.top && q.top < bb.bottom; };
+      const add = v.ctrlKey || v.shiftKey; if (!add) selSet.clear();
+      document.querySelectorAll('#tlTrack .blk').forEach((x) => { if (hit(x)) selSet.add(subs[+x.dataset.i]); });
+      const hs = [...selSet]; if (hs.length) selIndex = subs.indexOf(hs[hs.length - 1]); if (selSet.size === 1) selSet.clear();
+      if (window.CS_anim) window.CS_anim.box(hit, add);
+      markRow(); selNote(); };
+    addEventListener('pointermove', mv); addEventListener('pointerup', up);
+  }, true);
+  // alto de la línea de tiempo
+  let tlUserH = 0; try { tlUserH = +localStorage.getItem('cs_tlh') || 0; } catch (e) {}
+  function tlHeight() { const ln = +getComputedStyle(tl).getPropertyValue('--lanes') || 1, need = 74 + (tl.classList.contains('an') ? ln * 22 + 2 : 0); tl.style.height = Math.max(need, tlUserH) + 'px'; }
+  $('tlGrip').addEventListener('pointerdown', (e) => {
+    e.preventDefault(); const y0 = e.clientY, h0 = tl.offsetHeight;
+    const mv = (v) => { tlUserH = Math.max(60, Math.min(window.innerHeight * 0.6, h0 + v.clientY - y0)); tlHeight(); };
+    const up = () => { removeEventListener('pointermove', mv); removeEventListener('pointerup', up); try { localStorage.setItem('cs_tlh', Math.round(tlUserH)); } catch (e) {} queuePv(); };
+    addEventListener('pointermove', mv); addEventListener('pointerup', up);
+  });
+  document.addEventListener('keydown', (e) => {
+    const typing = /INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName); if (typing) return;
+    if (e.key === 'Escape') { selSet.clear(); markRow(); selNote(); if (window.CS_anim) window.CS_anim.clearSel(); }
+    if (e.key === 'Delete' || e.key === 'Backspace') {
+      if (window.CS_anim && window.CS_anim.delSel()) { e.preventDefault(); return; }
+      const del = selSet.size ? [...selSet] : []; if (!del.length) return; e.preventDefault();
+      subs = subs.filter((q) => !selSet.has(q)); selSet.clear(); selIndex = Math.min(selIndex, subs.length - 1); selNote(); changed();
+    }
+  });
   function seekT(t) { t = Math.max(0, Math.min(duration(), t)); if (media) vid.currentTime = t; else vT = t; queuePv(); }
   $('tlTrack').addEventListener('pointerdown', (e) => { if (e.target.id === 'tlTrack') { const r = $('tlInner').getBoundingClientRect(); seekT((e.clientX - r.left) / pps); } });
   $('tlRuler').addEventListener('pointerdown', (e) => {
@@ -983,10 +1155,49 @@
     const fw = Math.max(10, Math.floor(W * k)), fh = Math.max(10, Math.floor(H * k));
     const fr = $('frame');
     if (fr.style.width !== fw + 'px' || fr.style.height !== fh + 'px') { fr.style.width = fw + 'px'; fr.style.height = fh + 'px'; }
-    const dpr = window.devicePixelRatio || 1;
+    const dpr = (window.devicePixelRatio || 1) * Math.min(zoom || 1, 4); // con zoom, el cuadro se dibuja con más detalle
     const cw = Math.round(fw * dpr), ch = Math.round(fh * dpr);
     if (cv.width !== cw || cv.height !== ch) { cv.width = cw; cv.height = ch; }
   }
+  // ---------- zoom del video (solo para ver de cerca; no cambia la exportación)
+  var zoom = 1, panX = 0, panY = 0;
+  function setZoom(z, cx, cy) {
+    const fr = $('frame'), st = $('stage');
+    z = Math.max(1, Math.min(8, z));
+    if (z === 1) { panX = panY = 0; }
+    else {
+      const sr = st.getBoundingClientRect(), ox = fr.offsetLeft, oy = fr.offsetTop;
+      const px = cx === undefined ? sr.width / 2 : cx - sr.left, py = cy === undefined ? sr.height / 2 : cy - sr.top;
+      const lx = (px - ox - panX) / zoom, ly = (py - oy - panY) / zoom;
+      panX = px - ox - lx * z; panY = py - oy - ly * z;
+    }
+    zoom = z; applyZoom(); fitFrame(); queuePv();
+  }
+  function applyZoom() {
+    const fr = $('frame'), st = $('stage');
+    if (zoom > 1) { // que el cuadro no se salga del todo del visor
+      const fw = fr.offsetWidth * zoom, fh = fr.offsetHeight * zoom, ox = fr.offsetLeft, oy = fr.offsetTop;
+      panX = Math.min(-ox + st.clientWidth - 40, Math.max(-ox - fw + 40, panX)); panY = Math.min(-oy + st.clientHeight - 40, Math.max(-oy - fh + 40, panY));
+    }
+    fr.style.transformOrigin = '0 0';
+    fr.style.transform = zoom === 1 ? '' : 'translate(' + panX + 'px,' + panY + 'px) scale(' + zoom + ')';
+    $('zFit').textContent = Math.round(zoom * 100) + '%';
+    $('stage').classList.toggle('zoomed', zoom > 1);
+  }
+  $('zIn').onclick = () => setZoom(zoom * 1.25);
+  $('zOut').onclick = () => setZoom(zoom / 1.25);
+  $('zFit').onclick = () => setZoom(1);
+  // Ctrl + rueda sobre el video = zoom donde está el ratón (la rueda sola sigue cambiando el tamaño del emoji)
+  $('stage').addEventListener('wheel', (e) => { if (!(e.ctrlKey || e.metaKey)) return; e.preventDefault(); e.stopPropagation(); setZoom(zoom * (e.deltaY < 0 ? 1.15 : 1 / 1.15), e.clientX, e.clientY); }, { capture: true, passive: false });
+  // con zoom: arrastrar con el botón central, o con Alt, mueve la vista
+  $('stage').addEventListener('pointerdown', (e) => {
+    if (zoom === 1 || !(e.button === 1 || (e.button === 0 && e.altKey))) return;
+    e.preventDefault(); e.stopPropagation();
+    const x0 = e.clientX, y0 = e.clientY, p0 = [panX, panY];
+    const m = (v) => { panX = p0[0] + v.clientX - x0; panY = p0[1] + v.clientY - y0; applyZoom(); };
+    const u = () => { removeEventListener('pointermove', m); removeEventListener('pointerup', u); };
+    addEventListener('pointermove', m); addEventListener('pointerup', u);
+  }, true);
   let pvRaf = 0;
   function queuePv() { if (!pvRaf) pvRaf = requestAnimationFrame(drawPv); }
   const SAMPLE = { start: 0, end: 3000, tokens: (localStorage.getItem('sb_lang') === 'en'
@@ -1010,7 +1221,7 @@
       ctx.fillRect(cv.width * 0.87, cv.height * 0.14, cv.width * 0.13, cv.height * 0.64);
     }
     const T = curTime(), st = curStyle();
-    if (!subs.length) R.drawSub(ctx, SAMPLE, 10, st, W, H, fps, k);
+    if (!subs.length && anims.length) { /* solo animaciones */ } else if (!subs.length) R.drawSub(ctx, SAMPLE, 10, st, W, H, fps, k);
     else {
       const s = R.activeAt(subs, T);
       if (s) {
@@ -1019,6 +1230,8 @@
         if (i !== selIndex) { selIndex = i; markRow(); const row = document.querySelector('#list .sub.on'); if (row && !vid.paused) row.scrollIntoView({ block: 'nearest' }); }
       }
     }
+    if (anims.length) window.CapAnims.draw(ctx, anims, animT === null ? T : animT, W, H, fps, k);
+    if (animSel && vid.paused) { ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.5; const px = W * animSel.x / 100 * k, py = H * animSel.y / 100 * k; ctx.beginPath(); ctx.arc(px, py, 9, 0, 7); ctx.moveTo(px - 14, py); ctx.lineTo(px + 14, py); ctx.moveTo(px, py - 14); ctx.lineTo(px, py + 14); ctx.stroke(); }
     $('tcNow').textContent = clock(T) + ' / ' + clock(duration());
     moveHead(media && !vid.paused);
     if (document.activeElement !== $('scrub')) $('scrub').value = Math.round(T / duration() * 1000);
@@ -1091,7 +1304,7 @@
     let info;
     try { info = await probe(file); } catch (e) { $('mediaInfo').textContent = 'No pude leer el archivo: ' + e.message; return; }
     if (!info.dur || (!info.hasVideo && !info.hasAudio)) { $('mediaInfo').textContent = 'Ese archivo no tiene video ni audio que se pueda leer.'; return; }
-    if (media) saveProject(); // guarda la pestaña que se deja
+    clearTimeout(projTimer); if (media) saveProject(); // guarda la pestaña que se deja
     if (media && media.proxy) { try { fs.unlinkSync(media.proxy); } catch (e) {} }
     media = Object.assign({ path: file }, info);
     vid.pause();
@@ -1103,12 +1316,13 @@
     if (!tabs.some((t) => t.toLowerCase() === file.toLowerCase())) tabs.push(file);
     activeTab = file; storeTabs();
     // proyecto guardado de este archivo: subtítulos, estilo, marca, entrada/salida y posición
-    subs = []; selIndex = -1; inT = outT = null; rangeMode = 'all';
+    subs = []; anims = []; animSel = null; selIndex = -1; inT = outT = null; rangeMode = 'all';
     let pos = 0;
     try {
       const pj = JSON.parse(localStorage.getItem('cs_proj:' + file.toLowerCase()) || 'null');
       if (pj) {
         if (Array.isArray(pj.subs)) subs = pj.subs;
+        if (Array.isArray(pj.anims)) anims = pj.anims;
         if (pj.style) { applyStyle(pj.style); if (pj.brand !== undefined && getPresets()[pj.brand]) { $('preset').value = pj.brand; renderBrandBar(); } }
         if (Array.isArray(pj.palette) && pj.palette.length) { palette = pj.palette.slice(); renderSwatches(); }
         inT = typeof pj.inT === 'number' ? pj.inT : null; outT = typeof pj.outT === 'number' ? pj.outT : null;
@@ -1118,7 +1332,7 @@
       $('txtInfo').textContent = subs.length ? 'Subtítulos recuperados de la última sesión · ' + subs.length : '—';
     } catch (e) {}
     if (pos > 0) vid.addEventListener('loadedmetadata', () => { if (media && media.path === file) vid.currentTime = Math.min(pos, media.dur); }, { once: true });
-    syncFmtSeg(); syncRange(); renderTabs(); renderList(); queuePv();
+    syncFmtSeg(); syncRange(); renderTabs(); renderList(); drawAnims(); queuePv(); clearTimeout(projTimer); histReset();
   }
 
   // ---------- pestañas: varios videos abiertos; se recuerdan al cerrar la app ----------
@@ -1413,8 +1627,8 @@
 
   $('btnExport').onclick = async () => {
     if (exporting) return;
-    if (!subs.length) { status('No hay subtítulos para exportar. Transcribe o carga un .txt / .srt.', 'err'); return; }
-    if (expFmt === 'burn' && !(media && media.hasVideo)) { status('Para quemar los subtítulos hace falta abrir un video.', 'err'); return; }
+    if (!subs.length && !anims.length) { status('No hay subtítulos ni animaciones para exportar. Transcribe, carga un .txt / .srt o agrega una animación.', 'err'); return; }
+    if (expFmt === 'burn' && !(media && media.hasVideo)) { status('Para exportarlo con todo encima hace falta abrir un video.', 'err'); return; }
     const rg0 = getRange(), tag = (t) => { t = Math.round(t); return String(Math.floor(t / 60)).padStart(2, '0') + 'm' + String(t % 60).padStart(2, '0') + 's'; };
     const name = (media ? path.parse(media.path).name : 'subtitulos') + '_captionation' + (rg0.part ? '_' + tag(rg0.a) + '-' + tag(rg0.b) : '');
     const dir0 = media ? path.dirname(media.path) : os.homedir();
@@ -1435,7 +1649,7 @@
 
   async function runExport(fmt, out) {
     if (exporting) return false;
-    if (fmt === 'burn' && !(media && media.hasVideo)) { status('Para quemar los subtítulos hace falta abrir un video.', 'err'); return false; }
+    if (fmt === 'burn' && !(media && media.hasVideo)) { status('Para exportarlo con todo encima hace falta abrir un video.', 'err'); return false; }
     const expFmt = fmt;
     const { W, H, fps, fpsStr } = outSize();
     let pattern, name = path.basename(out).replace(/_png(_\d+)?$/, '');
@@ -1461,7 +1675,7 @@
     };
     try {
       await loadFaces();
-      await document.fonts.ready; await R.emoReady(subs);
+      await document.fonts.ready; await R.emoReady(subs); await window.CapAnims.ready(anims);
       const ec = document.createElement('canvas'); ec.width = W; ec.height = H;
       const ctx = ec.getContext('2d', { willReadFrequently: true });
       const style = curStyle();
@@ -1479,11 +1693,12 @@
         if (expCancel || broken) break;
         const T = rg.a + n / fps;
         const s = R.activeAt(subs, T);
-        if (!s) await write(blank);
+        if (!s && !window.CapAnims.activeAt(anims, T, fps).length) await write(blank);
         else {
           ctx.setTransform(1, 0, 0, 1, 0, 0);
           ctx.clearRect(0, 0, W, H);
-          R.drawSub(ctx, s, T - s.start / 1000, style, W, H, fps, 1);
+          if (s) R.drawSub(ctx, s, T - s.start / 1000, style, W, H, fps, 1);
+          if (anims.length) window.CapAnims.draw(ctx, anims, T, W, H, fps, 1);
           const img = ctx.getImageData(0, 0, W, H);
           await write(Buffer.from(img.data.buffer, img.data.byteOffset, img.data.byteLength));
         }
@@ -1516,7 +1731,7 @@
   const L_ENGINE = { url: 'https://github.com/ggml-org/llama.cpp/releases/download/b12966/llama-b12966-bin-win-vulkan-x64.zip', size: 38595223, sha: '5803fbd79b68de51b2ad75fa86002807c1d2112c43bba9fe3d4460a0afcbe5ff' };
   const L_MODEL = { url: 'https://huggingface.co/Qwen/Qwen3-4B-GGUF/resolve/bc640142c66e1fdd12af0bd68f40445458f3869b/Qwen3-4B-Q4_K_M.gguf', file: 'Qwen3-4B-Q4_K_M.gguf', size: 2497280256, sha: '7485fe6f11af29433bc51cab58009521f205840f5b4ae3a32fa7f92e8534fdf5' };
   (function clipsTab() {
-    const KEY = 'sb_clips', ids = ['clMode', 'clAsk', 'clMin', 'clMax', 'clN', 'clFmt', 'clSil', 'clType', 'clHook', 'clCtx', 'clClose', 'clAll'];
+    const KEY = 'sb_clips', ids = ['clOut', 'clTot', 'clMode', 'clAsk', 'clMin', 'clMax', 'clN', 'clFmt', 'clSil', 'clType', 'clHook', 'clCtx', 'clClose', 'clAll'];
     $('clHook').value = 'auto'; $('clCtx').value = 'auto';
     const isChk = (i) => $(i).type === 'checkbox';
     try { const s = JSON.parse(localStorage.getItem(KEY) || '{}'); ids.forEach((i) => { if (s[i] !== undefined) { if (isChk(i)) $(i).checked = s[i]; else $(i).value = s[i]; } }); } catch (e) {}
@@ -1669,7 +1884,7 @@
       saveC(); msg(''); stop = false; wCancel = false;
       const mode = $('clMode').value, ask = mode === 'ask' ? $('clAsk').value.trim() : '';
       if (mode === 'ask' && !ask) { msg('Escribe qué quieres buscar.', 'err'); return; }
-      const min = Math.max(3, +$('clMin').value || 20), max = Math.max(min + 2, +$('clMax').value || 60), n = Math.max(1, Math.min(30, +$('clN').value || 5));
+      let min = Math.max(3, +$('clMin').value || 20), max = Math.max(min + 2, +$('clMax').value || 60); const out = $('clOut').value, n = Math.max(1, Math.min(30, +$('clN').value || 5));
       lock(true); found = []; $('clList').textContent = '';
       try {
         if (ONLY_AI.includes(mode)) { await refreshAi(); if (!$('clAi').value) throw new Error('No hay IA en este equipo. Usa el modo Automático o la descarga opcional.'); }
@@ -1677,14 +1892,18 @@
         await transcribe();
         if (stop) throw new Error('Cancelado');
         let chat = null;
-        if (mode === 'auto') found = CPTClips.auto(data.words, data.db, { min, max, n, type: $('clType').value });
+        const dur = data.words.length ? data.words[data.words.length - 1].to / 1000 : 0;
+        if (dur && dur < max * 1.5) max = Math.max(min + 2, dur / 2); // video corto: que no salga todo en un solo clip
+        if (out === 'sum') { if (mode !== 'auto') chat = await makeChat(); }
+        else if (mode === 'auto') found = CPTClips.auto(data.words, data.db, { min, max, n, type: $('clType').value });
         else { chat = await makeChat(); found = await CPTClips.ai(data.words, data.db, { min, max, n, ask, type: $('clType').value }, chat, (k, t) => info('La IA lee el video… parte ' + (k + 1) + ' de ' + t, 15 + 80 * k / t)); }
         const op = opts();
-        if (found.length && (op.hook !== 'no' || op.ctx !== 'no' || op.close !== 'no')) await CPTClips.story(data.words, data.db, found, op, chat, (k, t) => info('Buscando gancho y contexto… clip ' + (k + 1) + ' de ' + t, 95));
+        if (out !== 'sum' && found.length && (op.hook !== 'no' || op.ctx !== 'no' || op.close !== 'no')) await CPTClips.story(data.words, data.db, found, op, chat, (k, t) => info('Buscando gancho y contexto… clip ' + (k + 1) + ' de ' + t, 95));
+        if (out !== 'clips') { const z = await CPTClips.summary(data.words, data.db, { total: Math.max(5, +$('clTot').value || 30), ask }, chat, (k, t) => info('La IA elige las frases… parte ' + (k + 1) + ' de ' + t, 95)); if (z) found.push(z); }
         found.sort((x, y) => y.score - x.score).forEach((c) => { c.on = true; });
         draw();
         info('', 100);
-        msg(found.length ? found.length + ' momentos encontrados. Revisa y crea los clips.' : (ask ? 'No encontré nada sobre eso en el video.' : 'No encontré momentos. Baja la duración mínima.'), found.length ? 'ok' : 'err');
+        msg(found.length ? (out === 'sum' ? 'Resumen listo: quita las frases que no quieras y pulsa Crear.' : found.length + (out === 'both' ? ' resultados (clips y resumen). Revisa y pulsa Crear.' : ' clips encontrados, cada uno irá por separado. Revisa y pulsa Crear.')) : (ask ? 'No encontré nada sobre eso en el video.' : 'No encontré momentos. Baja la duración mínima.'), found.length ? 'ok' : 'err');
       } catch (e) { info('', 0); msg(stop ? 'Cancelado.' : (e.message || String(e)), 'err'); } finally { if (used) info('Liberando la tarjeta gráfica…'); await freeAi(); info('', 100); lock(false); }
     };
     function draw() {
@@ -1696,18 +1915,19 @@
         const t = document.createElement('input'); t.type = 'text'; t.value = c.title; t.style.cssText = 'flex:1;min-width:0'; t.onchange = () => { c.title = t.value; };
         const g = document.createElement('button'); g.textContent = 'Ir'; g.title = 'Lleva el cabezal a ese momento'; g.onclick = () => { if (media && media.path === src.path) seekT(c.s); };
         h.appendChild(k); h.appendChild(t); h.appendChild(g);
-        const m = document.createElement('div'); m.className = 'said'; m.textContent = hms(src.from + c.s) + ' – ' + hms(src.from + c.e) + ' · ' + Math.round(c.e - c.s) + ' s · ' + Math.round(c.score * 100) + '%' + (c.reason ? ' · ' + c.reason : '');
+        const m = document.createElement('div'); m.className = 'said'; m.textContent = hms(src.from + c.s) + ' – ' + hms(src.from + c.e) + ' · ' + Math.round(c.sum ? c.parts.filter((p) => p.on).reduce((a, p) => a + p.e - p.s + 0.3, 0) : c.e - c.s) + ' s · ' + Math.round(c.score * 100) + '%' + (c.reason ? ' · ' + c.reason : '');
         const x = document.createElement('div'); x.className = 'said'; x.textContent = c.text.length > 220 ? c.text.slice(0, 220) + '…' : c.text;
         d.appendChild(h); d.appendChild(m);
         // partes: gancho y contexto se pueden quitar
-        const NAMES = { hook: 'Gancho', ctx: 'Contexto', close: 'Cierre' };
+        const NAMES = { hook: 'Gancho', ctx: 'Contexto', close: 'Cierre', sum: 'Va' };
         (c.parts || []).filter((p) => NAMES[p.kind]).forEach((p) => {
           const l = document.createElement('label'), b = document.createElement('input'), t2 = document.createElement('span');
           l.className = 'said'; l.style.cssText = 'display:flex;gap:6px;align-items:flex-start;color:var(--tx)';
-          b.type = 'checkbox'; b.checked = p.on; b.onchange = () => { p.on = b.checked; };
+          b.type = 'checkbox'; b.checked = p.on; b.onchange = () => { p.on = b.checked; if (c.sum) draw(); };
           t2.textContent = NAMES[p.kind] + ' (' + hms(src.from + p.s) + '): “' + p.text + '”';
           l.appendChild(b); l.appendChild(t2); d.appendChild(l);
         });
+        if (c.sum) { d.appendChild(x); box.appendChild(d); return; }
         // buscarlo solo en este clip
         const bs = document.createElement('button'); bs.textContent = (c.parts || []).some((p) => NAMES[p.kind]) ? 'Buscar otra vez' : 'Buscar gancho y contexto'; bs.style.cssText = 'font-size:10px;padding:2px 7px;margin-top:4px';
         bs.onclick = async () => {
@@ -1733,7 +1953,7 @@
             if (prev && s < prev.to / 1000) s = Math.min(p.s, Math.max(s, (prev.to / 1000 + p.s) / 2));
             if (next && e > next.from / 1000) e = Math.max(p.e, (next.from / 1000 + p.e) / 2);
             const pieces = $('clSil').checked ? CPTCut.speech(data.db, s, e, thr, 0.4).map((x) => [src.from + Math.max(s, x[0] - 0.1), src.from + Math.min(e, x[1] + 0.15)]) : [];
-            return { from: src.from + s, to: src.from + e, label: ps.length > 1 ? (LABEL[p.kind] || 'desarrollo') : '', pieces };
+            return { from: src.from + s, to: src.from + e, label: ps.length > 1 && p.kind !== 'sum' ? (LABEL[p.kind] || 'desarrollo') : '', pieces };
           });
           return { title: c.title, reason: c.reason, parts };
         });
@@ -1771,7 +1991,322 @@
       }
       msg('Listo: ' + made.length + ' clips en\n' + dir + '\nCada uno está en su pestaña, con sus subtítulos puestos.', 'ok');
     }
+    const syncOut = () => { const o = $('clOut').value; document.querySelectorAll('.clSep').forEach((x) => { x.style.display = o === 'sum' ? 'none' : ''; }); document.querySelectorAll('.clSum').forEach((x) => { x.style.display = o === 'clips' ? 'none' : ''; });
+      $('clOutHint').textContent = { clips: 'Encuentra varios momentos y hace un video aparte con cada uno.', sum: 'Junta las mejores frases en un solo video con la duración que pidas. Ej.: de 1 minuto a 20 segundos.', both: 'Los clips separados y además el resumen.' }[o]; };
+    $('clOut').addEventListener('change', syncOut); syncOut();
     syncMode(); lock(false);
+  })();
+
+
+  // =================== Corte (mismo motor que el panel: cut.js) ===================
+  (function cutTab() {
+    const CKEY = 'sb_cut', ids = ['cuMode', 'cuSil', 'cuIn', 'cuOut', 'cuHandle', 'cuScript'];
+    try { const s = JSON.parse(localStorage.getItem(CKEY) || '{}'); ids.forEach((i) => { if (s[i] !== undefined) $(i).value = s[i]; }); } catch (e) {}
+    const saveC = () => { const s = {}; ids.forEach((i) => { s[i] = $(i).value; }); try { localStorage.setItem(CKEY, JSON.stringify(s)); } catch (e) {} };
+    ids.forEach((i) => $(i).addEventListener('change', saveC));
+    const msg = (m, k) => { $('cuStatus').textContent = m; $('cuStatus').className = k || ''; };
+    const info = (m, p) => { $('cuInfo').textContent = m; if (p !== undefined) $('cuBar').style.width = Math.max(0, Math.min(100, p)) + '%'; };
+    let clips = [], data = null, res = null, lastPieces = null, lastComp = '';
+    const hms = (s) => { s = Math.max(0, Math.round(s)); const m = Math.floor(s / 60); return (m >= 60 ? Math.floor(m / 60) + ':' + String(m % 60).padStart(2, '0') : m) + ':' + String(s % 60).padStart(2, '0'); };
+
+    // la transcripción se guarda en el equipo: cambiar el guion no obliga a transcribir otra vez
+    const cacheDir = path.join(wBase(), 'cortes');
+    function cacheFile() {
+      const k = clips.map((c) => { let st = {}; try { st = fs.statSync(c.path); } catch (e) {} return [c.path, c.dur.toFixed(2), st.size || 0, st.mtimeMs || 0].join('|'); }).join('\n') + '\n' + $('wModel').value + $('wLang').value;
+      return path.join(cacheDir, require('crypto').createHash('sha1').update(k).digest('hex') + '.json');
+    }
+    function setClips(list) { let t = 0; clips = list.map((c) => { const o = Object.assign({ start: t }, c); t += c.dur; return o; }); }
+    function loadCache() {
+      try {
+        const j = JSON.parse(fs.readFileSync(cacheFile(), 'utf8'));
+        data = { words: j.words, db: Float32Array.from(j.db), clips };
+        info('Transcripción lista: ' + data.words.length + ' palabras.', 100);
+        return true;
+      } catch (e) { data = null; return false; }
+    }
+    async function read(files) {
+      const fl = files || await ipcRenderer.invoke('open-dialog', { title: 'Elige las grabaciones', properties: ['openFile', 'multiSelections'], filters: [{ name: 'Video', extensions: ['mp4', 'mov', 'mkv', 'webm', 'avi', 'm4v', 'mts'] }] });
+      if (!fl || !fl.length) return false;
+      const r = { clips: [] };
+      for (const f of fl.slice().sort((a, b) => path.basename(a).localeCompare(path.basename(b), undefined, { numeric: true }))) { const p = await probe(f); if (p.hasVideo && p.hasAudio && p.dur) r.clips.push(Object.assign({ path: f, name: path.basename(f) }, p)); }
+      if (!r.clips.length) { clips = []; data = null; $('cuClips').textContent = '—'; msg('Esos archivos no tienen video con audio.', 'err'); return false; }
+      setClips(r.clips); res = null; $('cuList').textContent = '';
+      $('cuClips').textContent = clips.length + (clips.length === 1 ? ' video · ' : ' videos · ') + hms(clips.reduce((a, c) => a + c.dur, 0)) + ' · ' + clips.map((c) => c.name).join(', ');
+      msg('');
+      if (!loadCache()) info('Falta transcribir estos crudos.', 0);
+      return true;
+    }
+    window.CS_cutRead = read;
+    $('cuRead').onclick = () => { read().catch((e) => msg(e.message, 'err')); };
+
+    async function transcribe() {
+      let wav = null, base = null, tick = 0;
+      $('cuGo').disabled = true; $('cuStop').style.display = ''; wCancel = false; msg('');
+      const clean = () => [wav, base && base + '.json'].forEach((f) => { try { if (f) fs.unlinkSync(f); } catch (e) {} });
+      try {
+        if (!clips.length && !(await read())) return;
+        if (data) return;
+        const total = clips.reduce((a, c) => a + c.dur, 0);
+        info('Preparando el motor de transcripción…', 0);
+        const exe = await wEnsureEngine(), model = await wEnsureModel($('wModel').value);
+        wBusy = true;
+        info('Uniendo el audio de los crudos…', 3);
+        await new Promise((ok) => setTimeout(ok, 60));
+        wav = path.join(os.tmpdir(), 'cs_audio_' + Date.now() + '.wav');
+        const fa = []; clips.forEach((x) => fa.push('-t', x.dur.toFixed(3), '-i', x.path));
+        // cada audio se ajusta a la duración exacta de su video, para que los tiempos coincidan
+        await runFfmpeg(['-y', '-hide_banner'].concat(fa, ['-filter_complex', clips.map((x, k) => '[' + k + ':a:0]aresample=16000:async=1:first_pts=0,aformat=channel_layouts=mono,apad,atrim=0:' + x.dur.toFixed(3) + ',asetpts=N/SR/TB[a' + k + ']').join(';') + ';' + clips.map((x, k) => '[a' + k + ']').join('') + 'concat=n=' + clips.length + ':v=0:a=1[a]', '-map', '[a]', '-ac', '1', '-ar', '16000', '-c:a', 'pcm_s16le', wav]));
+        base = wav.replace(/\.wav$/i, '');
+        if (wCancel) throw new Error('Cancelado');
+        const env = CPTCut.parseWav(new Uint8Array(fs.readFileSync(wav)));
+        const t0 = Date.now(); let pct = 0;
+        const show = () => info('Transcribiendo ' + hms(total) + ' de audio… ' + pct + '%' + (pct > 2 ? ' · faltan ~' + hms((Date.now() - t0) / 1000 * (100 - pct) / pct) : ''), pct);
+        tick = setInterval(show, 1000); show();
+        const th = Math.max(2, Math.min(16, (os.cpus() || []).length || 4));
+        // -mc 0: sin memoria de lo anterior, para que no se salte las tomas repetidas
+        const args = ['-m', model, '-f', wav, '-l', $('wLang').value, '-ml', '1', '-sow', '-mc', '0', '-oj', '-of', base, '-pp', '-t', String(th)];
+        const vocab = $('wPrompt').value.trim(); if (vocab) args.push('--prompt', 'En este video se menciona: ' + vocab + '.');
+        await wRun(exe, args, (l) => { const m = l.match(/progress\s*=\s*(\d+)%/); if (m) pct = Math.max(pct, +m[1]); });
+        const words = [];
+        (JSON.parse(fs.readFileSync(base + '.json', 'utf8')).transcription || []).forEach((s) => {
+          const t = (s.text || '').trim(); if (!t || /^\[.*\]$|^\(.*\)$/.test(t)) return;
+          t.split(/\s+/).forEach((p) => words.push({ t: p, from: s.offsets.from, to: s.offsets.to }));
+        });
+        if (!words.length) throw new Error('No se detectó voz en los crudos.');
+        if (vocab) wFixVocab(words, vocab);
+        data = { words, db: env.db, clips };
+        try { fs.mkdirSync(cacheDir, { recursive: true }); fs.writeFileSync(cacheFile(), JSON.stringify({ words, db: Array.from(env.db, (x) => Math.round(x * 10) / 10) })); } catch (e) {}
+        info('Transcripción lista: ' + words.length + ' palabras.', 100);
+      } catch (e) { info(e.message || String(e), 0); }
+      finally { wBusy = false; clearInterval(tick); clean(); $('cuGo').disabled = false; $('cuStop').style.display = 'none'; }
+    }
+    $('cuGo').onclick = transcribe;
+    $('cuStop').onclick = () => { wCancel = true; if (ffProc && wBusy) { try { ffProc.kill(); } catch (e) {} } if (wProc) { try { wProc.kill(); } catch (e) {} } };
+    $('cuLoad').onclick = async () => {
+      const r = await ipcRenderer.invoke('open-dialog', { title: 'Guion', properties: ['openFile'], filters: [{ name: 'Texto', extensions: ['txt'] }] });
+      if (!r) return;
+      try { $('cuScript').value = fs.readFileSync(r[0], 'utf8').replace(/^\uFEFF/, ''); saveC(); } catch (e) { msg('No pude leer el archivo.', 'err'); }
+    };
+    const need = () => { if (!data) { msg('Primero transcribe los crudos.', 'err'); return false; } return true; };
+
+    $('cuMatch').onclick = () => {
+      if (!need()) return;
+      if (!$('cuScript').value.trim()) { msg('Pega el guion primero.', 'err'); return; }
+      saveC();
+      res = CPTCut.match($('cuScript').value, data);
+      renderTakes();
+      const miss = res.items.filter((i) => !i.takes.length).length, doubt = res.items.filter((i) => i.takes[i.chosen] && isDoubt(i.takes[i.chosen])).length;
+      msg(res.items.length + ' frases · ' + miss + ' sin encontrar · ' + doubt + ' dudosas', miss ? 'err' : 'ok');
+    };
+    const isDoubt = (t) => t.loose || t.score < 0.8;
+    function renderTakes() {
+      const box = $('cuList'); box.textContent = '';
+      res.items.forEach((it) => {
+        const d = document.createElement('div'), b = document.createElement('b'), said = document.createElement('div');
+        said.className = 'said'; b.textContent = (it.i + 1) + '. ' + it.text; d.appendChild(b); d.appendChild(said);
+        const paint = () => {
+          const t = it.takes[it.chosen];
+          d.className = 'cuIt' + (!it.takes.length ? ' miss' : !t || isDoubt(t) ? ' warn' : '');
+          said.textContent = !it.takes.length ? 'No se dijo en los crudos' : t ? 'Dice: ' + t.text : 'Quitada del corte';
+        };
+        if (it.takes.length) {
+          const s = document.createElement('select');
+          it.takes.forEach((t, k) => { const o = document.createElement('option'); o.value = k; o.textContent = 'Toma ' + (k + 1) + ' de ' + it.takes.length + ' · ' + Math.round(t.score * 100) + '% · ' + clips[t.clip].name + ' ' + hms(t.from - clips[t.clip].start) + (t.gaps ? ' · con pausas' : ''); s.appendChild(o); });
+          const no = document.createElement('option'); no.value = -1; no.textContent = 'No usar esta frase'; s.appendChild(no);
+          s.value = it.chosen; s.onchange = () => { it.chosen = +s.value; paint(); };
+          d.appendChild(s);
+        }
+        paint(); box.appendChild(d);
+      });
+    }
+    const opt = () => ({ clean: $('cuMode').value === 'clean', minSil: Math.max(0.12, (+$('cuSil').value || 350) / 1000), padIn: (+$('cuIn').value || 0) / 1000, padOut: (+$('cuOut').value || 0) / 1000, handle: (+$('cuHandle').value || 0) / 1000 });
+    async function build(list, name, missing) {
+      if (!list.length) { msg('No hay nada para montar.', 'err'); return; }
+      if (exporting || wBusy) { msg('Espera a que termine lo que está en proceso.', 'err'); return; }
+      msg('Armando el corte…'); wBusy = true; $('cuBuild').disabled = $('cuSilence').disabled = true;
+      const m0 = clips[0], fr = 1 / m0.fps, dir = path.dirname(m0.path), tmp = path.join(os.tmpdir(), 'cs_cut_' + Date.now() + '.txt');
+      let out = path.join(dir, name + '.mp4'), n = 2; while (fs.existsSync(out)) out = path.join(dir, name + ' ' + n++ + '.mp4');
+      try {
+        // trozos en cuadros exactos: los subtítulos caen en su sitio
+        const ps = list.map((p) => { const k = clips[p.clip], f = Math.max(0, Math.round((p.from - k.start) / fr) * fr), d = Math.max(2, Math.round((Math.min(p.to - k.start, k.dur) - f) / fr)) * fr; return { clip: p.clip, f, d, says: p.says }; });
+        const args = ['-y', '-hide_banner', '-loglevel', 'error', '-stats']; let g = '', total = 0;
+        ps.forEach((p, k) => {
+          total += p.d; args.push('-ss', p.f.toFixed(4), '-t', (p.d + 0.2).toFixed(4), '-i', clips[p.clip].path);
+          g += '[' + k + ':v:0]scale=' + m0.W + ':' + m0.H + ':force_original_aspect_ratio=decrease:flags=lanczos,pad=' + m0.W + ':' + m0.H + ':-1:-1,setsar=1,fps=' + m0.fpsStr + ',tpad=stop_mode=clone:stop_duration=0.2,trim=end_frame=' + Math.round(p.d / fr) + ',setpts=PTS-STARTPTS[v' + k + '];' +
+            '[' + k + ':a:0]aresample=48000:async=1:first_pts=0,aformat=channel_layouts=stereo,apad,atrim=0:' + p.d.toFixed(5) + ',asetpts=N/SR/TB[a' + k + '];';
+        });
+        g += ps.map((p, k) => '[v' + k + '][a' + k + ']').join('') + 'concat=n=' + ps.length + ':v=1:a=1[v][a]';
+        fs.writeFileSync(tmp, g);
+        await runFfmpeg(args.concat(['-/filter_complex', tmp, '-map', '[v]', '-map', '[a]', '-r', m0.fpsStr, '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '18', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '192k', '-movflags', '+faststart', out]), (l) => { const t = l.match(/time=(\d+):(\d+):(\d+(?:\.\d+)?)/); if (t) info('Armando el corte…', (+t[1] * 3600 + +t[2] * 60 + +t[3]) / total * 100); });
+        lastPieces = ps.map((p) => { const z = clips[p.clip].start + p.f; return { clip: p.clip, from: z, to: z + p.d, says: p.says }; }); lastComp = out; $('cuSubs').disabled = false; info('', 100);
+        msg('Listo: ' + ps.length + ' trozos, ' + hms(total) + (missing.length ? '. Faltan ' + missing.length + ' frases que no se dijeron.' : '.') + '\n' + out, 'ok');
+      } catch (e) { try { fs.unlinkSync(out); } catch (e2) {} msg(e.message || String(e), 'err'); }
+      finally { wBusy = false; $('cuBuild').disabled = $('cuSilence').disabled = false; try { fs.unlinkSync(tmp); } catch (e) {} }
+    }
+    const stamp = () => { const d = new Date(); return String(d.getHours()).padStart(2, '0') + '.' + String(d.getMinutes()).padStart(2, '0'); };
+    $('cuBuild').onclick = () => {
+      if (!need()) return;
+      if (!res) { msg('Primero busca las tomas del guion.', 'err'); return; }
+      saveC();
+      build(CPTCut.pieces(res, data, opt()), 'Corte guion ' + stamp(), res.items.filter((i) => !i.takes.length).map((i) => ({ after: i.i - 1, text: i.text })));
+    };
+    $('cuSilence').onclick = () => { if (!need()) return; saveC(); build(CPTCut.silencePieces(data, opt()), 'Sin silencios ' + stamp(), []); };
+    $('cuSubs').onclick = async () => {
+      const w = CPTCut.remap(data.words, lastPieces), sb = wSegment(w, Math.max(8, +$('wMax').value || 26));
+      sb.forEach(applyRule);
+      localStorage.setItem('cs_proj:' + lastComp.toLowerCase(), JSON.stringify({ subs: sb, style: collectStyle(), brand: $('preset').value, palette, inT: null, outT: null, rangeMode: 'all', pos: 0, t: Date.now() }));
+      await openMedia(lastComp); showSec('S');
+    };
+  })();
+
+  // =================== Pestañas: lo mismo que el panel de Adobe ===================
+  const SEC_H = { S: 'Transcribe, elige estilo y exporta los subtítulos.', C: 'De un video largo saca clips separados o un solo video resumido.', K: 'Une tus grabaciones: quita silencios o arma el video siguiendo un guion.', A: 'Trazos, elementos e imágenes animadas encima del video.' };
+  function showSec(k) {
+    ['S', 'C', 'K', 'A'].forEach((x) => { $('t' + x).style.display = x === k ? '' : 'none'; });
+    document.querySelectorAll('#secSeg button').forEach((b) => b.classList.toggle('on', b.dataset.s === k));
+    $('sumVid').parentElement.style.display = k === 'A' && media ? 'none' : ''; $('secExp').style.display = k === 'S' || k === 'A' ? '' : 'none'; $('secHint').textContent = SEC_H[k];
+    if (k !== 'A' && animSel) { animSel = null; drawAnims(); queuePv(); }
+    try { localStorage.setItem('cs_sec', k); } catch (e) {}
+  }
+  document.querySelectorAll('#secSeg button').forEach((b) => { b.onclick = () => showSec(b.dataset.s); });
+  setTimeout(() => { let k = 'S'; try { k = localStorage.getItem('cs_sec') || 'S'; } catch (e) {} showSec(SEC_H[k] ? k : 'S'); }, 0);
+
+  // =================== Animaciones (anims.js) ===================
+  (function animTab() {
+    const CA = window.CapAnims, st = () => outSize();
+    let raf = 0;
+    const el = (t, p, kids) => { const n = Object.assign(document.createElement(t), p || {}); (kids || []).forEach((k) => n.appendChild(k)); return n; };
+    const sel = (opts, v, fn) => { const x = el('select'); opts.forEach((o) => x.appendChild(el('option', { value: o[0], textContent: o[1] }))); if (v !== undefined) x.value = v; if (fn) x.onchange = () => fn(x.value); return x; };
+    try { const j = JSON.parse(localStorage.getItem('cs_anim') || '{}'); if (j.color) $('anColor').value = j.color; if (j.dur) $('anDur').value = j.dur; if (j.w) $('anW').value = $('anWR').value = j.w; } catch (e) {}
+    const keep = () => { try { localStorage.setItem('cs_anim', JSON.stringify({ color: $('anColor').value, dur: $('anDur').value, w: $('anW').value })); } catch (e) {} };
+    $('anWR').oninput = () => { $('anW').value = $('anWR').value; keep(); }; $('anW').oninput = () => { $('anWR').value = $('anW').value; keep(); }; $('anDur').onchange = keep;
+    const touched = () => { queueProject(); queuePv(); };
+    // ---------- color: mismas muestras que los subtítulos
+    const setCol = (x) => { $('anColor').value = x; $('anHex').value = x.toUpperCase(); if (animSel) { animSel.color = x; touched(); drawAnims(); } keep(); drawAn(); };
+    drawAn = () => {
+      const box = $('anSw'), v = $('anColor').value.toLowerCase(); box.textContent = ''; $('anPin').textContent = palette.includes(v) ? '★' : '☆'; $('anPin').classList.toggle('on', palette.includes(v));
+      palette.concat(['#c8ff00', '#ff1f1f', '#0a5cff'].filter((x) => !palette.includes(x))).forEach((x) => { const d = el('div', { className: 'sw', title: x.toUpperCase() }); d.style.background = x; d.style.outline = x === v ? '2px solid var(--acc)' : ''; d.onclick = () => setCol(x); d.oncontextmenu = (e) => { e.preventDefault(); removeColor(x); }; box.appendChild(d); });
+    };
+    $('anHex').value = $('anColor').value.toUpperCase();
+    window.CapPicker.attach($('anColor'), { parse: parseColor, palette: () => palette, onCommit: (x) => { addColor(x); setCol(x); }, onRemove: removeColor });
+    $('anColor').addEventListener('input', () => setCol($('anColor').value));
+    $('anHex').addEventListener('change', () => { const p = parseColor($('anHex').value); if (p) setCol(p); else $('anHex').value = $('anColor').value.toUpperCase(); });
+    $('anPin').onclick = () => { const v = $('anColor').value.toLowerCase(); if (palette.includes(v)) removeColor(v); else addColor(v); };
+
+    // ---------- agregar
+    const newSeed = () => 1 + Math.floor(Math.random() * 99999);
+    function add(o) {
+      const fps = st().fps, t = curTime(), it = Object.assign({ id: 'a' + Date.now() + Math.floor(Math.random() * 999), t, color: $('anColor').value, dur: Math.max(3, +$('anDur').value || 15), w: +$('anW').value || 1, x: 50, y: 50, s: 100, seed: newSeed() }, o);
+      if (it.role === 'trans') it.t = Math.max(0, t - it.dur / fps); // el cambio de toma queda justo en el cabezal
+      anims.push(it); anims.sort((a, b) => a.t - b.t); return it;
+    }
+    let animSet = new Set(), lastImgG = null;
+    const aSel = (q) => q === animSel || animSet.has(q);
+    function pick(it, play) { if (!it || !animSet.has(it)) animSet.clear(); animSel = it; drawAnims(); queuePv(); if (play) preview(it); }
+    // se reproduce sola encima del cuadro en pausa
+    function preview(it) {
+      cancelAnimationFrame(raf); const fps = st().fps, t0 = performance.now(), L = Math.min(CA.length(it, fps), it.a === 'img' ? it.dur / fps * 2.2 : 9);
+      vid.pause();
+      const go = () => { const t = (performance.now() - t0) / 1000; if (t < L && vid.paused) { animT = it.t + t; queuePv(); raf = requestAnimationFrame(go); } else { animT = it.a === 'img' ? it.t + L : it.t + L * 0.45; queuePv(); raf = setTimeout(() => { animT = null; queuePv(); }, 700); } };
+      go();
+    }
+    const grid = $('anGrid');
+    CA.LIST.forEach((g) => {
+      grid.appendChild(el('div', { className: 'grp', textContent: g[0] }));
+      g[1].forEach(([a, name, help, o]) => {
+        const cell = el('div', { className: 'cell' }), b = el('button', { textContent: a === 'img' ? 'Elegir imágenes…' : name, className: 'primary' }), get = {};
+        cell.appendChild(b); let hp = help + (o.trans ? ' Como transición, cubre la pantalla en el cabezal.' : '');
+        const opt = (k, list) => { const x = sel(list); x.dataset.o = k; get[k] = () => x.value; cell.appendChild(x); return x; };
+        if (a === 'img') {
+          cell.classList.add('full');
+          const e = opt('entry', CA.ENTRIES.map((x) => [x[0], 'Entrada: ' + x[1]])), eh = el('p'); e.value = 'shots';
+          const w = opt('way', CA.WAYS.map((x) => [x[0], 'Llega: ' + x[1].toLowerCase()])), ly = opt('lay', CA.LAYS.map((x) => [x[0], 'Acomodo: ' + x[1].toLowerCase()]));
+          ly.value = 'fan';
+          const sy = () => { eh.textContent = CA.ENTRIES.find((x) => x[0] === e.value)[2]; { const wb = w.nextElementSibling; if (wb && wb.classList.contains('icoBox')) wb.style.display = e.value === 'shots' ? '' : 'none'; } }; sy();
+          // cambiar una opción rehace la animación de las imágenes ya puestas (las elegidas o las últimas), sin volver a elegirlas
+          const reapply = (k, v) => {
+            const base = animSel && animSel.a === 'img' ? animSel : anims.find((q) => q.a === 'img' && lastImgG && q.g === lastImgG);
+            if (!base) return;
+            const G = anims.filter((q) => q === base || (base.g && q.g === base.g) || (animSet.has(q) && q.a === 'img'));
+            if (k === 'lay' && G.length < 2) return;
+            G.forEach((q) => { q[k] = v; if (k === 'lay') { q.x = base.x; q.y = base.y; } });
+            animSel = G[0]; drawAnims(); preview(G[0]); touched();
+          };
+          e.onchange = () => { sy(); reapply('entry', e.value); }; w.onchange = () => reapply('way', w.value); ly.onchange = () => reapply('lay', ly.value);
+          setTimeout(() => { const gd = cell.querySelector('select[data-o="dir"]'); if (gd) gd.onchange = () => reapply('gdir', gd.value); }, 0);
+          hp = help + ' Con varias, el abanico las ordena de chica a grande y un trazo de luz las enciende. Arrástralas sobre el video: se mueven juntas.';
+          b.onclick = async () => { const f = await ipcRenderer.invoke('open-dialog', { title: 'Imágenes', properties: ['openFile', 'multiSelections'], filters: [{ name: 'Imágenes', extensions: ['png', 'jpg', 'jpeg', 'webp', 'gif', 'svg', 'bmp'] }] }); if (f) addImgs(f, { entry: get.entry(), way: get.way(), lay: get.lay(), gdir: get.gdir() }); };
+        } else {
+          if (o.trans) opt('role', [['free', 'Suelta'], ['trans', 'Como transición']]);
+          if (o.kind) opt('kind', o.kind); if (o.dir) opt('dir', o.dir); if (o.path) opt('path', CA.PATHS.map((x) => [x[0], 'Recorrido: ' + x[1].toLowerCase()]));
+          b.onclick = () => { const v = { a }; Object.keys(get).forEach((k) => { v[k] = get[k](); }); pick(add(v), true); touched(); };
+        }
+        if (a === 'img') { opt('gdir', [['l', 'Hacia la derecha'], ['r', 'Hacia la izquierda']]).dataset.o = 'dir'; }
+        const nm = b.textContent; b.textContent = ''; b.appendChild(el('b', { textContent: nm })); b.className = a === 'img' ? 'primary anB' : 'anB';
+        CapUI.cell(cell, b, a === 'img' ? 'shots' : a, hp, a === 'img'); grid.appendChild(cell);
+      });
+    });
+    function addImgs(files, o) {
+      const g = 'g' + Date.now(), lay = files.length > 1 ? o.lay : 'free', fps = st().fps; let first = null; lastImgG = g;
+      files.forEach((f, i) => { const it = add({ a: 'img', f, g, lay, entry: o.entry, way: o.way, gdir: o.gdir, dir: i % 2 ? 'r' : 'l', s: files.length > 1 ? 40 : 60, len: 4, round: true }); it.t += i * Math.max(0.1, it.dur / fps * 0.3); it.len = 4 - (it.t - curTime()); CA.image(f); first = first || it; });
+      setTimeout(() => { pick(first, true); touched(); }, 250); return first;
+    }
+    // ---------- lista y ajustes
+    function fields(it) {
+      const f = el('div', { className: 'f' }), up = (k, v) => { it[k] = v; animSet.forEach((q) => { if (q !== it && (q[k] !== undefined || CA.INFO[q.a] === CA.INFO[it.a])) q[k] = v; }); if (it.g && (k === 'lay' || k === 'gdir' || k === 'x' || k === 'y' || k === 's') && it.lay !== 'free') anims.forEach((q) => { if (q.g === it.g) { q[k] = v; if (k === 'lay') { q.x = it.x; q.y = it.y; } } }); if (k === 'lay') anims.forEach((q) => { if (q.g === it.g) q.lay = v; }); touched(); drawAnims(true); };
+      const num = (l, k, d, mn, mx, sp, tt) => { const x = el('input', { type: 'number', value: it[k] === undefined ? d : Math.round(it[k] * 100) / 100, min: mn, max: mx, step: sp }); x.oninput = () => { if (x.value !== '') up(k, +x.value); }; f.appendChild(el('label', { textContent: l, title: tt || '' }, [x])); };
+      const dd = (l, k, list) => f.appendChild(el('label', { textContent: l }, [sel(list, it[k], (v) => { up(k, v); preview(it); if (k === 'role' || k === 'entry') drawAnims(); })]));
+      num('Empieza (s)', 't', 0, 0, 99999, 0.1); num('Velocidad (frames)', 'dur', 15, 3, 300, 1, 'Menos = más rápido');
+      const c = CA.INFO[it.a].o;
+      if (it.a === 'img') { num('Se ve (s)', 'len', 3, 0.2, 9999, 0.5); dd('Entrada', 'entry', CA.ENTRIES); if (it.entry === 'shots') { dd('Llega', 'way', CA.WAYS); dd('Lado', 'gdir', [['l', 'Derecha'], ['r', 'Izquierda']]); } if (it.g && anims.filter((q) => q.g === it.g).length > 1) dd('Acomodo', 'lay', CA.LAYS); num('Giro', 'rot', 0, -360, 360, 1); }
+      else { if (c.trans) dd('Uso', 'role', [['free', 'Suelta'], ['trans', 'Transición']]); if (c.kind) dd('Forma', 'kind', c.kind); if (c.dir) dd('Lado', 'dir', c.dir); if (c.path) dd('Recorrido', 'path', CA.PATHS); num('Grosor', 'w', 1, 0.2, 6, 0.1, 'Qué tan gruesas se dibujan las líneas y piezas'); }
+      if (it.role !== 'trans') { num('Horizontal (%)', 'x', 50, -20, 120, 1); num('Vertical (%)', 'y', 50, -20, 120, 1); num('Tamaño (%)', 's', 100, 5, 400, 5); }
+      const bs = el('div', { className: 'w2 row' });
+      const bt = (t, fn) => { const b = el('button', { textContent: t }); b.onclick = fn; bs.appendChild(b); };
+      bt('Ver', () => preview(it));
+      if (it.a !== 'img') bt('Otra variante', () => { up('seed', newSeed()); preview(it); });
+      if (it.a === 'img') bt(it.round ? 'Esquinas rectas' : 'Esquinas redondas', () => { up('round', !it.round); drawAnims(); });
+      bt('Duplicar', () => { const q = Object.assign({}, it, { id: 'a' + Date.now(), t: curTime(), g: it.g ? 'g' + Date.now() : undefined, lay: it.a === 'img' ? 'free' : it.lay }); anims.push(q); anims.sort((a, b) => a.t - b.t); pick(q, true); touched(); });
+      f.appendChild(bs); return f;
+    }
+    drawAnims = (onlyTl) => {
+      const tla = $('tlAnim'); tl.classList.toggle('an', anims.length > 0); tla.textContent = '';
+      const laneEnd = []; // carriles: las que se pisan van una debajo de otra
+      anims.forEach((it) => { const a0 = it.t, a1 = it.t + CA.length(it, st().fps); let k = laneEnd.findIndex((e) => e <= a0 + 0.001); if (k < 0) { k = laneEnd.length; laneEnd.push(0); } laneEnd[k] = a1; it._ln = k; });
+      tl.style.setProperty('--lanes', Math.max(1, laneEnd.length)); tlHeight();
+      anims.forEach((it) => {
+        const b = el('div', { className: 'ablk' + (aSel(it) ? ' on' : ''), textContent: CA.INFO[it.a].name, title: CA.INFO[it.a].name });
+        b.style.top = (it._ln || 0) * 22 + 'px'; const put = () => { b.style.left = it.t * pps + 'px'; b.style.width = Math.max(10, CA.length(it, st().fps) * pps) + 'px'; }; put();
+        b.onpointerdown = (e) => { e.stopPropagation(); e.preventDefault(); showSec('A');
+          if (e.ctrlKey || e.metaKey || e.shiftKey) { if (animSel) animSet.add(animSel); if (animSet.has(it) && it !== animSel) animSet.delete(it); else animSet.add(it); animSel = it; drawAnims(); queuePv(); return; }
+          if (!animSet.has(it)) animSet.clear(); const G = animSet.size ? [...animSet] : [it], T0 = G.map((q) => q.t), x0 = e.clientX; let mv = false; animSel = it; b.classList.add('on'); queuePv();
+          const m = (v) => { if (Math.abs(v.clientX - x0) > 3) mv = true; if (mv) { const d = Math.max(-Math.min(...T0), (v.clientX - x0) / pps); G.forEach((q, k) => { q.t = T0[k] + d; }); drawAnims(true); queuePv(); } };
+          const u = () => { removeEventListener('pointermove', m); removeEventListener('pointerup', u); anims.sort((p, q) => p.t - q.t); if (!mv && !animSet.size) seekT(it.t); drawAnims(); touched(); }; addEventListener('pointermove', m); addEventListener('pointerup', u); };
+        tla.appendChild(b);
+      });
+      if (onlyTl) return;
+      const box = $('anList'); box.textContent = '';
+      if (!anims.length) box.appendChild(el('p', { className: 'hint', textContent: 'Aún no hay. Pulsa una animación de arriba para agregarla en el cabezal.' }));
+      anims.forEach((it) => {
+        const h = el('div', { className: 'h' }, [el('b', { textContent: CA.INFO[it.a].name + (it.a === 'img' ? ' · ' + path.basename(it.f) : it.role === 'trans' ? ' · transición' : '') }), el('span', { className: 'hint', textContent: clock(it.t) })]), x = el('button', { textContent: 'Quitar' });
+        x.onclick = (e) => { e.stopPropagation(); anims.splice(anims.indexOf(it), 1); if (animSel === it) animSel = null; drawAnims(); touched(); };
+        h.appendChild(x); h.onclick = (e) => { if (e.ctrlKey || e.metaKey || e.shiftKey) { if (animSel) animSet.add(animSel); if (animSet.has(it)) animSet.delete(it); else animSet.add(it); animSel = it; drawAnims(); queuePv(); return; } if (animSel === it) { pick(null); } else { seekT(it.t); $('anColor').value = it.color; $('anHex').value = it.color.toUpperCase(); pick(it, true); drawAn(); } };
+        const d = el('div', { className: 'anIt' + (aSel(it) ? ' on' : '') }, [h]); if (it === animSel) d.appendChild(fields(it)); box.appendChild(d);
+      });
+    };
+    // arrastrar la elegida sobre el video
+    $('frame').addEventListener('pointerdown', (e) => {
+      if (!animSel || animSel.role === 'trans') return; const r = cv.getBoundingClientRect();
+      const P0 = { x: (e.clientX - r.left) / r.width * 100, y: (e.clientY - r.top) / r.height * 100 }, multi = animSet.size > 1, B0 = new Map(anims.map((q) => [q, [q.x, q.y]]));
+      const m = (v) => { const p = { x: Math.round((v.clientX - r.left) / r.width * 1000) / 10, y: Math.round((v.clientY - r.top) / r.height * 1000) / 10 }; if (multi) { anims.forEach((q) => { if (animSet.has(q) || (q.g && [...animSet].some((z) => z.g === q.g && z.lay !== 'free'))) { const b0 = B0.get(q); q.x = Math.round((b0[0] + p.x - P0.x) * 10) / 10; q.y = Math.round((b0[1] + p.y - P0.y) * 10) / 10; } }); } else anims.forEach((q) => { if (q === animSel || (animSel.g && q.g === animSel.g && animSel.lay !== 'free')) Object.assign(q, p); }); animT = animSel.t + Math.min(CA.length(animSel, st().fps) * 0.45, animSel.dur / st().fps * 1.2); queuePv(); };
+      const u = () => { removeEventListener('pointermove', m); removeEventListener('pointerup', u); animT = null; drawAnims(); touched(); }; m(e); addEventListener('pointermove', m); addEventListener('pointerup', u);
+    });
+    CA.onImage = queuePv; drawAnims(); drawAn();
+    window.CS_anim = {
+      box: (hit, add) => { if (!add) animSet.clear(); document.querySelectorAll('#tlAnim .ablk').forEach((x, i) => { if (hit(x)) animSet.add(anims[i]); }); if (animSet.size === 1) { animSel = [...animSet][0]; animSet.clear(); } else if (animSet.size) animSel = [...animSet][0]; drawAnims(); queuePv(); },
+      clearSel: () => { animSet.clear(); },
+      delSel: () => { const G = animSet.size ? [...animSet] : animSel && $('tA').style.display !== 'none' ? [animSel] : []; if (!G.length) return false; anims = anims.filter((q) => !G.includes(q)); animSet.clear(); animSel = null; drawAnims(); touched(); queuePv(); return true; },
+      add: (o) => { const i = add(o); drawAnims(); touched(); return i; }, addImgs, list: () => anims, pick, clear: () => { anims.length = 0; animSel = null; drawAnims(); queuePv(); } };
   })();
 
 
@@ -1836,6 +2371,6 @@
       const act = tabs.find((p) => p === st.active) || tabs[tabs.length - 1];
       if (act && (!process.env.CS_TEST || process.env.CS_TEST_RESTORE)) await openMedia(act);
     } catch (e) { renderTabs(); }
-    syncRange();
+    syncRange(); histReset();
   })();
 })();

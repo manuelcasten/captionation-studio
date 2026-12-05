@@ -11,10 +11,10 @@
   const hexRGB = (h) => [1, 3, 5].map((i) => parseInt(String(h).substr(i, 2), 16) || 0);
   const rgba = (h, a) => { const c = hexRGB(h); return 'rgba(' + c[0] + ',' + c[1] + ',' + c[2] + ',' + a + ')'; };
   const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
-  const EMO = new Map(); // archivo -> imagen lista
+  const EBOX = new WeakMap(), EMO = new Map(); // archivo -> imagen lista
   function emoImg(f) {
     let im = EMO.get(f);
-    if (!im) { im = new Image(); EMO.set(f, im); im.onload = () => { if (root.CapRender.onEmoji) root.CapRender.onEmoji(); }; try { im.src = 'data:image/png;base64,' + require('fs').readFileSync(f).toString('base64'); } catch (e) {} }
+    if (!im) { im = new Image(); EMO.set(f, im); im.onerror = () => EMO.delete(f); im.onload = () => { if (root.CapRender.onEmoji) root.CapRender.onEmoji(); }; try { im.src = 'data:image/png;base64,' + require('fs').readFileSync(f).toString('base64'); } catch (e) {} }
     return im;
   }
   const emoReady = (subs) => Promise.all([].concat(...subs.map((s) => s.tokens.filter((t) => t.emo).map((t) => t.emo.f).concat((s.emos || []).map((e) => e.f)))).map((f) => emoImg(f).decode().catch(() => {})));
@@ -105,7 +105,7 @@
     ctx.save();
     const words = [], lineInfo = [];
     let base = 0, prevBig = false;
-    const gp = size * 0.22;
+    const gp = size * (0.22 - 0.4 * ((st.junta === undefined ? 100 : +st.junta) - 100) / 100);
     lines.forEach((ln, li) => {
       const big = capt && ln[0].b;
       const mx = ln.some((t) => t.b) ? Math.max(size, szB) : size;
@@ -284,7 +284,7 @@
       const im = emoImg(e.f); if (!im.complete || !im.naturalWidth) return;
       const hh = L.size * 1.12 * e.s / 100, x = clamp(t / Math.max(dur, 3 * fd), 0, 1), b = 1.9, p = Math.max(0, 1 + (b + 1) * Math.pow(x - 1, 3) + b * Math.pow(x - 1, 2));
       const X = e.mode === 'free' ? W * e.x / 100 : L.box.x + L.box.w / 2 + W * e.x / 100, Y = e.mode === 'free' ? H * e.y / 100 : L.box.y - L.size * (0.2 + 0.56 * e.s / 100) + H * e.y / 100;
-      const ww = hh * im.naturalWidth / im.naturalHeight;
+      const ww = hh * im.naturalWidth / im.naturalHeight; EBOX.set(e, [X, Y, ww / 2, hh / 2]);
       if (p > 0.001) ctx.drawImage(im, X - ww * p / 2, Y - hh * p / 2, ww * p, hh * p);
     });
     ctx.restore();
@@ -361,5 +361,5 @@
     return null;
   }
 
-  root.CapRender = { drawSub, emoImg, emoReady,  activeAt, resolve, oneBold, balLines, wordTimes, fontsChanged, hexRGB };
+  root.CapRender = { drawSub, emoBox: (e) => EBOX.get(e), emoImg, emoReady,  activeAt, resolve, oneBold, balLines, wordTimes, fontsChanged, hexRGB };
 })(window);
